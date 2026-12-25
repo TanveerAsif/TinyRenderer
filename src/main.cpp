@@ -51,10 +51,6 @@ int main()
     ppmFile.write(OUTPUT_DIR"/output.ppm", frameBuffer);
 
 
-    if(gradientTest(frameBuffer))
-    {
-        ppmFile.write(OUTPUT_DIR"/gradientTest.ppm", frameBuffer);
-    }
 
     const Vec2 v1{0.0F, 0.0F};
     const Vec2 v2{0.0F, 100.0F};
@@ -63,6 +59,13 @@ int main()
     
     drawTriangle(frameBuffer, v1, v2, v3, color);
     ppmFile.write(OUTPUT_DIR"/triangle.ppm", frameBuffer);
+
+
+    // Gradient test
+    if(gradientTest(frameBuffer))
+    {
+        ppmFile.write(OUTPUT_DIR"/gradientTest.ppm", frameBuffer);
+    }
 
     return 0;
 }
