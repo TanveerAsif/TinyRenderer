@@ -30,18 +30,32 @@ add_library(TinyRendererCore STATIC
     src/PPMFile.cpp
 )
 target_include_directories(TinyRendererCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
-target_compile_options(TinyRendererCore PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+
+# Warning flags shared by every target
+add_library(TinyRendererWarnings INTERFACE)
+target_compile_options(TinyRendererWarnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+
+
 
 # Renderer
 add_executable(TinyRenderer src/main.cpp)
-target_link_libraries(TinyRenderer PRIVATE TinyRendererCore)
 target_compile_definitions(TinyRenderer PRIVATE OUTPUT_DIR="${OUTPUT_DIR}")
 
 # Tests
 add_executable(TinyRendererTests tests/tests.cpp)
 target_compile_definitions(TinyRendererTests PRIVATE OUTPUT_DIR="${OUTPUT_DIR}")
-target_link_libraries(TinyRendererTests PRIVATE TinyRendererCore)
+
+target_link_libraries(TinyRendererCore PRIVATE TinyRendererWarnings)
+target_link_libraries(TinyRenderer PRIVATE TinyRendererCore TinyRendererWarnings)
+target_link_libraries(TinyRendererTests PRIVATE TinyRendererCore TinyRendererWarnings)
 
 # Let CMake run them: `ctest --test-dir build`
 enable_testing()
 add_test(NAME all COMMAND TinyRendererTests)
+
+add_custom_command(TARGET TinyRendererTests POST_BUILD
+    COMMAND TinyRendererTests    
+    COMMENT "Running TinyRendererTests"    
+)
+
+add_dependencies(TinyRenderer TinyRendererTests)
