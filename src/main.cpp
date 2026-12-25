@@ -1,19 +1,21 @@
+#include <cstdint>
 #include <print>
 #include "PPMFile.h"
 #include "FrameBuffer.h"
+#include "Geometry.h"
+#include "Rasterization.h"
 
 
-
-bool gradientTest(FrameBuffer& frameBuffer, uint32_t width, uint32_t height)
+bool gradientTest(FrameBuffer& frameBuffer)
 {
     Pixel colorWidthEnd{255u, 0u, 0u};
     Pixel colorHeightEnd{0u, 255u, 0u};
-    for (uint32_t y{0}; y < height; ++y)
+    for (uint32_t y{0}; y < frameBuffer.getHeight(); ++y)
     {
-        for (uint32_t x{0}; x < width; ++x)
+        for (uint32_t x{0}; x < frameBuffer.getWidth(); ++x)
         {
-            const std::float_t widthWeight = static_cast<std::float_t>(x) / static_cast<std::float_t>(width - 1);
-            const std::float_t heightWeight = static_cast<std::float_t>(y) / static_cast<std::float_t>(height - 1);
+            const std::float_t widthWeight = static_cast<std::float_t>(x) / static_cast<std::float_t>(frameBuffer.getWidth() - 1);
+            const std::float_t heightWeight = static_cast<std::float_t>(y) / static_cast<std::float_t>(frameBuffer.getHeight() - 1);
             const Pixel colorWidthWeightage{
                 static_cast<std::uint8_t>(colorWidthEnd.r * widthWeight),
                 static_cast<std::uint8_t>(colorWidthEnd.g * widthWeight),
@@ -35,7 +37,6 @@ bool gradientTest(FrameBuffer& frameBuffer, uint32_t width, uint32_t height)
     return true;
 }
 
-
 int main()
 {
     std::println("TinyRenderer");
@@ -47,13 +48,21 @@ int main()
     
     
     PPMFile ppmFile;
-    ppmFile.write(OUTPUT_DIR"/output.ppm", frameBuffer.getImage(), width, height);
+    ppmFile.write(OUTPUT_DIR"/output.ppm", frameBuffer);
 
 
-    if(gradientTest(frameBuffer, width, height))
+    if(gradientTest(frameBuffer))
     {
-        ppmFile.write(OUTPUT_DIR"/gradientTest.ppm", frameBuffer.getImage(), width, height);
+        ppmFile.write(OUTPUT_DIR"/gradientTest.ppm", frameBuffer);
     }
+
+    const Vec2 v1{0.0F, 0.0F};
+    const Vec2 v2{0.0F, 100.0F};
+    const Vec2 v3{200.0F, 0.0F};
+    const Pixel color{255, 0, 0};
+    
+    drawTriangle(frameBuffer, v1, v2, v3, color);
+    ppmFile.write(OUTPUT_DIR"/triangle.ppm", frameBuffer);
 
     return 0;
 }

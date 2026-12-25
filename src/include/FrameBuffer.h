@@ -21,7 +21,10 @@ class FrameBuffer
 public:
     FrameBuffer(uint32_t width, uint32_t height);
     void setPixel(uint32_t x, uint32_t y, const Pixel& pixel);
+    
     const std::vector<Pixel>& getImage() const;
+    uint32_t getWidth() const;
+    uint32_t getHeight() const;
 };
 
  

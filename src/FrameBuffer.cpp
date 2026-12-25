@@ -27,3 +27,13 @@ const std::vector<Pixel>& FrameBuffer::getImage() const
 {
     return mImage;
 }
+
+uint32_t FrameBuffer::getWidth() const
+{
+    return mWidth;
+}
+
+uint32_t FrameBuffer::getHeight() const
+{
+    return mHeight;
+}
