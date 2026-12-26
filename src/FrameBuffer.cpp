@@ -6,7 +6,7 @@ FrameBuffer::FrameBuffer(uint32_t width, uint32_t height)
     : mWidth(width), mHeight(height), mImage(width * height)
 {    
     
-    Pixel clearColor{0u, 255u, 0u};
+    Pixel clearColor{0u, 0u, 0u};
     for (uint32_t r{0}; r < height; ++r) {
         for (uint32_t c{0}; c < width; ++c) {               
             setPixel(c, r, clearColor);
@@ -36,4 +36,9 @@ uint32_t FrameBuffer::getWidth() const
 uint32_t FrameBuffer::getHeight() const
 {
     return mHeight;
+}
+
+void FrameBuffer::clear(const Pixel& pixel)
+{
+    std::fill(mImage.begin(), mImage.end(), pixel);
 }

@@ -23,6 +23,7 @@ endif()
 
 set(OUTPUT_DIR "${CMAKE_SOURCE_DIR}/out")
 file(MAKE_DIRECTORY ${OUTPUT_DIR})
+file(MAKE_DIRECTORY ${OUTPUT_DIR}/tests)
 
 # Code shared by the renderer and the tests
 add_library(TinyRendererCore STATIC

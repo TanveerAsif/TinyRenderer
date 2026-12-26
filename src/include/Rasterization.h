@@ -45,7 +45,7 @@ inline bool isTopLeft(int32_t ax, int32_t ay, int32_t bx, int32_t by, bool ccw)
     return ccw ? isTopLeft(ax, ay, bx, by) : isTopLeft(bx, by, ax, ay);
 }
 
-int32_t snap(std::float_t value)
+inline int32_t snap(std::float_t value)
 {
     return static_cast<int32_t>(std::round(value * 256));
 }
@@ -84,14 +84,14 @@ inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2& v1, const Vec2& v
     const bool topLeft2 = isTopLeft(v2x, v2y, v3x, v3y, ccw);
     const bool topLeft3 = isTopLeft(v3x, v3y, v1x, v1y, ccw);
 
-    const std::float_t minX = std::min({v1.x, v2.x, v3.x});
-    const std::float_t maxX = std::max({v1.x, v2.x, v3.x});
-    const std::float_t minY = std::min({v1.y, v2.y, v3.y});
-    const std::float_t maxY = std::max({v1.y, v2.y, v3.y});
-    const int32_t xMin = std::max(0, static_cast<int32_t>(std::floor(minX)));
-    const int32_t xMax = std::min(static_cast<int32_t>(frameBuffer.getWidth()) - 1, static_cast<int32_t>(std::floor(maxX)));
-    const int32_t yMin = std::max(0, static_cast<int32_t>(std::floor(minY)));
-    const int32_t yMax = std::min(static_cast<int32_t>(frameBuffer.getHeight()) - 1, static_cast<int32_t>(std::floor(maxY)));
+    const std::int32_t minX = std::min({v1x>>8, v2x>>8, v3x>>8});
+    const std::int32_t maxX = std::max({v1x>>8, v2x>>8, v3x>>8});
+    const std::int32_t minY = std::min({v1y>>8, v2y>>8, v3y>>8});
+    const std::int32_t maxY = std::max({v1y>>8, v2y>>8, v3y>>8});
+    const int32_t xMin = std::max(0, minX);
+    const int32_t xMax = std::min(static_cast<int32_t>(frameBuffer.getWidth()) - 1, maxX);
+    const int32_t yMin = std::max(0, minY);
+    const int32_t yMax = std::min(static_cast<int32_t>(frameBuffer.getHeight()) - 1, maxY);
 
     for (int32_t y = yMin; y <= yMax; ++y)
     {

@@ -69,7 +69,7 @@ void testFrameBuffer()
 
     // Write the file and read the raw bytes back
     PPMFile ppmFile;
-    const char* path = OUTPUT_DIR "/test_framebuffer.ppm";
+    const char* path = OUTPUT_DIR"/tests/framebuffer.ppm";
     check(ppmFile.write(path, frameBuffer), "ppm: write succeeds");
 
     std::vector<unsigned char> data(1024);
@@ -204,13 +204,95 @@ void testFillRule()
 }
 
 
+void testSharedEdgeOrder()
+{
+    FrameBuffer frameBuffer(200, 200);
+    PPMFile ppmFile;
+
+    //dark grey background
+    frameBuffer.clear(Pixel{30u, 30u, 30u});
+    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});
+    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
+    ppmFile.write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
+
+    // The diagonal belongs to A (blue) by the top-left rule, whatever the draw order
+    check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge AB: blue triangle pixel count");
+    check(countPixels(frameBuffer, {0u, 255u, 0u}) == 19'900, "shared edge AB: green triangle pixel count");
+    check(countPixels(frameBuffer, {30u, 30u, 30u}) == 0, "shared edge AB: no background pixels");
+
+
+
+    frameBuffer.clear(Pixel{30u, 30u, 30u});
+    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
+    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});    
+    ppmFile.write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
+
+    
+    check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge: blue triangle pixel count");
+    check(countPixels(frameBuffer, {0u, 255u, 0u}) == 19'900, "shared edge: green triangle pixel count");
+    check(countPixels(frameBuffer, {30u, 30u, 30u}) == 0, "shared edge: no background pixels");
+
+}
+
+
+
+void testGradient()
+{
+    FrameBuffer frameBuffer(300, 200);
+    PPMFile ppmFile;
+    
+    // Fills the framebuffer with the gradient (does not test anything itself)
+    auto fillGradient = [](FrameBuffer& frameBuffer)
+    {
+        Pixel colorWidthEnd{255u, 0u, 0u};
+        Pixel colorHeightEnd{0u, 255u, 0u};
+        for (uint32_t y{0}; y < frameBuffer.getHeight(); ++y)
+        {
+            for (uint32_t x{0}; x < frameBuffer.getWidth(); ++x)
+            {
+                const std::float_t widthWeight = static_cast<std::float_t>(x) / static_cast<std::float_t>(frameBuffer.getWidth() - 1);
+                const std::float_t heightWeight = static_cast<std::float_t>(y) / static_cast<std::float_t>(frameBuffer.getHeight() - 1);
+                const Pixel colorWidthWeightage{
+                    static_cast<std::uint8_t>(colorWidthEnd.r * widthWeight),
+                    static_cast<std::uint8_t>(colorWidthEnd.g * widthWeight),
+                    static_cast<std::uint8_t>(colorWidthEnd.b * widthWeight)
+                };
+                const Pixel colorHeightWeightage{
+                    static_cast<std::uint8_t>(colorHeightEnd.r * heightWeight),
+                    static_cast<std::uint8_t>(colorHeightEnd.g * heightWeight),
+                    static_cast<std::uint8_t>(colorHeightEnd.b * heightWeight)
+                };
+                const Pixel color{
+                    static_cast<std::uint8_t>(std::min(static_cast<int>(colorWidthWeightage.r) + colorHeightWeightage.r, 255)),
+                    static_cast<std::uint8_t>(std::min(static_cast<int>(colorWidthWeightage.g) + colorHeightWeightage.g, 255)),
+                    static_cast<std::uint8_t>(std::min(static_cast<int>(colorWidthWeightage.b) + colorHeightWeightage.b, 255))
+                };
+                frameBuffer.setPixel(x, y, color);
+            }
+        }
+    };
+
+    fillGradient(frameBuffer);
+    check(ppmFile.write(OUTPUT_DIR"/tests/gradientTest.ppm", frameBuffer), "gradient: image written");
+
+    // The real tests: each corner must have the expected colour
+    const auto& image = frameBuffer.getImage();
+    check(image[0] == Pixel{0u, 0u, 0u}, "gradient: (0,0) is black");
+    check(image[299] == Pixel{255u, 0u, 0u}, "gradient: (299,0) is red");
+    check(image[199 * 300] == Pixel{0u, 255u, 0u}, "gradient: (0,199) is green");
+    check(image[199 * 300 + 299] == Pixel{255u, 255u, 0u},
+          "gradient: (299,199) is yellow");
+}
+
 int main()
 {
-
     testEdgeFunction();
     testFrameBuffer();
     testRasterizer();
     testFillRule();
+    testGradient();
+    testSharedEdgeOrder();
+
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;
 }
