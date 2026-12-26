@@ -5,9 +5,9 @@
 #include <cmath>
 #include <cstdint>
 
-
-
-inline bool isTopLeft(int32_t ax, int32_t ay, int32_t bx, int32_t by)
+//--------------------------------------------------------------------------------
+// Determine whether an edge is a top or left edge for the top-left fill rule.
+inline bool isTopLeft(Vec2i a, Vec2i b)
 {
     /* Triangle with a flat bottom
 
@@ -32,47 +32,51 @@ inline bool isTopLeft(int32_t ax, int32_t ay, int32_t bx, int32_t by)
     */
 
 
-    const int32_t dx = bx - ax;
-    const int32_t dy = by - ay;
+    const int32_t dx = b.x - a.x;
+    const int32_t dy = b.y - a.y;
 
     const bool isTop = (dy == 0 && dx < 0);
     const bool isLeft = (dy < 0);
     return isTop || isLeft;
 }
 
-inline bool isTopLeft(int32_t ax, int32_t ay, int32_t bx, int32_t by, bool ccw)
+// Rule for y up, CCW: top = horizontal going left, left = going down.
+inline bool isTopLeft(Vec2i a, Vec2i b, bool ccw)
 {
-    return ccw ? isTopLeft(ax, ay, bx, by) : isTopLeft(bx, by, ax, ay);
+    return ccw ? isTopLeft(a, b) : isTopLeft(b, a);
+}
+//--------------------------------------------------------------------------------
+
+
+
+// Snap floating-point vertices to a 1/256-pixel grid.
+//--------------------------------------------------------------------------------
+
+inline Vec2i snap(Vec2f vertex)
+{
+    return {static_cast<int32_t>(std::round(vertex.x * 256)),
+            static_cast<int32_t>(std::round(vertex.y * 256))};
+}
+//--------------------------------------------------------------------------------
+
+
+
+// Tells the distance of point p from the directed line through a and b.
+inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
+{
+    return static_cast<int64_t>(b.x - a.x) * (p.y - a.y) - static_cast<int64_t>(b.y - a.y) * (p.x - a.x);
 }
 
-inline int32_t snap(std::float_t value)
-{
-    return static_cast<int32_t>(std::round(value * 256));
-}
-
-inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2& v1, const Vec2& v2, const Vec2& v3, const Pixel& color)
+inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3, const Pixel& color)
 {
     // each pixel is dividied into 256x256 grid, 
-    const int32_t v1x = snap(v1.x);
-    const int32_t v1y = snap(v1.y);
-    const int32_t v2x = snap(v2.x);
-    const int32_t v2y = snap(v2.y);
-    const int32_t v3x = snap(v3.x);
-    const int32_t v3y = snap(v3.y);
+    const Vec2i v1s = snap(v1);
+    const Vec2i v2s = snap(v2);
+    const Vec2i v3s = snap(v3);
 
-    const auto edgeFunctionFixed = [](int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t px, int32_t py) -> int64_t
-    {
-        return static_cast<int64_t>(bx - ax) * (py - ay) - static_cast<int64_t>(by - ay) * (px - ax);
-    };
+   
 
-    const int64_t area = edgeFunctionFixed(v1x, v1y, v2x, v2y, v3x, v3y);
-
-
-    // const std::float_t distance = edgeFunction(v1, v2, v3);
-    // const std::float_t length = std::sqrt((v2.x - v1.x) * (v2.x - v1.x) + (v2.y - v1.y) * (v2.y - v1.y));
-    // const std::float_t area = 0.5F * distance * length;
-    //const std::float_t area = edgeFunction(v1, v2, v3);
-    
+    const int64_t area = edgeFunction(v1s, v2s, v3s);    
     if (area == 0)
     {
         return;
@@ -80,14 +84,14 @@ inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2& v1, const Vec2& v
 
     // Part B: the top-left rule includes samples on top/left edges and excludes right/bottom edges.
     const bool ccw = area > 0;
-    const bool topLeft1 = isTopLeft(v1x, v1y, v2x, v2y, ccw);
-    const bool topLeft2 = isTopLeft(v2x, v2y, v3x, v3y, ccw);
-    const bool topLeft3 = isTopLeft(v3x, v3y, v1x, v1y, ccw);
+    const bool topLeft1 = isTopLeft(v1s, v2s, ccw);
+    const bool topLeft2 = isTopLeft(v2s, v3s, ccw);
+    const bool topLeft3 = isTopLeft(v3s, v1s, ccw);
 
-    const std::int32_t minX = std::min({v1x>>8, v2x>>8, v3x>>8});
-    const std::int32_t maxX = std::max({v1x>>8, v2x>>8, v3x>>8});
-    const std::int32_t minY = std::min({v1y>>8, v2y>>8, v3y>>8});
-    const std::int32_t maxY = std::max({v1y>>8, v2y>>8, v3y>>8});
+    const std::int32_t minX = std::min({v1s.x>>8, v2s.x>>8, v3s.x>>8});
+    const std::int32_t maxX = std::max({v1s.x>>8, v2s.x>>8, v3s.x>>8});
+    const std::int32_t minY = std::min({v1s.y>>8, v2s.y>>8, v3s.y>>8});
+    const std::int32_t maxY = std::max({v1s.y>>8, v2s.y>>8, v3s.y>>8});
     const int32_t xMin = std::max(0, minX);
     const int32_t xMax = std::min(static_cast<int32_t>(frameBuffer.getWidth()) - 1, maxX);
     const int32_t yMin = std::max(0, minY);
@@ -100,9 +104,9 @@ inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2& v1, const Vec2& v
             // sample each pixel at its center128, 128)
             const int32_t px = x * 256 + 128;
             const int32_t py = y * 256 + 128;
-            const int64_t e1 = edgeFunctionFixed(v1x, v1y, v2x, v2y, px, py);
-            const int64_t e2 = edgeFunctionFixed(v2x, v2y, v3x, v3y, px, py);
-            const int64_t e3 = edgeFunctionFixed(v3x, v3y, v1x, v1y, px, py);
+            const int64_t e1 = edgeFunction(v1s, v2s, {px, py});
+            const int64_t e2 = edgeFunction(v2s, v3s, {px, py});
+            const int64_t e3 = edgeFunction(v3s, v1s, {px, py});
             if ((ccw ? (e1 > 0 || (e1 == 0 && topLeft1)) : (e1 < 0 || (e1 == 0 && topLeft1))) &&
                 (ccw ? (e2 > 0 || (e2 == 0 && topLeft2)) : (e2 < 0 || (e2 == 0 && topLeft2))) &&
                 (ccw ? (e3 > 0 || (e3 == 0 && topLeft3)) : (e3 < 0 || (e3 == 0 && topLeft3))))

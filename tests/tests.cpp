@@ -29,7 +29,7 @@ int countPixels(const FrameBuffer& frameBuffer, const Pixel& color)
 }
 
 // Draws one triangle into a fresh framebuffer and returns how many pixels it covered.
-int coveredPixels(uint32_t width, uint32_t height, const Vec2& v1, const Vec2& v2, const Vec2& v3)
+int coveredPixels(uint32_t width, uint32_t height, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
@@ -135,7 +135,7 @@ void testRasterizer()
 // ---------------------------------------------------------------------------
 
 // Which pixels one triangle covers (true = covered), drawn into its own framebuffer.
-std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2& v1, const Vec2& v2, const Vec2& v3)
+std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
@@ -152,8 +152,8 @@ std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2& v1, cons
 //   - triangle B covers exactly expectedB pixels
 //   - no pixel is covered by both (no double drawing on the shared edge)
 void checkSharedEdge(const char* name, uint32_t width, uint32_t height,
-                     const Vec2& a1, const Vec2& a2, const Vec2& a3,
-                     const Vec2& b1, const Vec2& b2, const Vec2& b3,
+                     const Vec2f& a1, const Vec2f& a2, const Vec2f& a3,
+                     const Vec2f& b1, const Vec2f& b2, const Vec2f& b3,
                      int expectedA, int expectedB)
 {
     const std::vector<bool> a = coverage(width, height, a1, a2, a3);
