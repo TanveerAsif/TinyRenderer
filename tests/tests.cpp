@@ -103,6 +103,9 @@ void testRasterizer()
           "raster: reversed winding covers the same 33 pixels");
 
     // Sampling at the pixel centre (x + 0.5, y + 0.5)
+    // Part A: the centres of pixels (2,1) and (1,2) lie exactly on the long edge (E == 0),
+    // and `E >= 0` includes them -> 3 pixels.
+    // Part B: the top-left rule excludes them (right edge) -> 1 pixel.
     check(coveredPixels(4, 4, {1.4F, 1.4F}, {2.6F, 1.4F}, {1.4F, 2.6F}) == 1,
           "raster: tiny triangle around a pixel centre covers 1 pixel");
     check(coveredPixels(300, 200, {0.0F, 0.0F}, {0.0F, 100.0F}, {200.0F, 0.0F}) == 10000,
@@ -126,13 +129,88 @@ void testRasterizer()
 }
 
 
+// ---------------------------------------------------------------------------
+// Part B: top-left fill rule. Two triangles share an edge; pixel centres that lie
+// exactly on it (E == 0) must be drawn by exactly ONE of them.
+// ---------------------------------------------------------------------------
+
+// Which pixels one triangle covers (true = covered), drawn into its own framebuffer.
+std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2& v1, const Vec2& v2, const Vec2& v3)
+{
+    const Pixel red{255, 0, 0};
+    FrameBuffer frameBuffer(width, height);
+    drawTriangle(frameBuffer, v1, v2, v3, red);
+
+    std::vector<bool> covered;
+    for (const Pixel& p : frameBuffer.getImage())
+        covered.push_back(p.r == red.r && p.g == red.g && p.b == red.b);
+    return covered;
+}
+
+// Checks one pair of triangles that share an edge:
+//   - triangle A covers exactly expectedA pixels
+//   - triangle B covers exactly expectedB pixels
+//   - no pixel is covered by both (no double drawing on the shared edge)
+void checkSharedEdge(const char* name, uint32_t width, uint32_t height,
+                     const Vec2& a1, const Vec2& a2, const Vec2& a3,
+                     const Vec2& b1, const Vec2& b2, const Vec2& b3,
+                     int expectedA, int expectedB)
+{
+    const std::vector<bool> a = coverage(width, height, a1, a2, a3);
+    const std::vector<bool> b = coverage(width, height, b1, b2, b3);
+
+    int countA = 0, countB = 0, both = 0;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        countA += a[i];
+        countB += b[i];
+        both   += a[i] && b[i];
+    }
+
+    std::println("     {}: A = {}, B = {}, both = {}", name, countA, countB, both);
+    check(countA == expectedA, std::format("{}: A covers {} pixels", name, expectedA).c_str());
+    check(countB == expectedB, std::format("{}: B covers {} pixels", name, expectedB).c_str());
+    check(both == 0,           std::format("{}: no pixel drawn twice", name).c_str());
+}
+
+void testFillRule()
+{
+    // 1. Square split along its diagonal. The diagonal is a LEFT edge of A (lower-right)
+    //    and a right edge of B (upper-left), so A gets the 8 diagonal pixels.
+    checkSharedEdge("fill rule, diagonal", 8, 8,
+                    {0.0F, 0.0F}, {8.0F, 0.0F}, {8.0F, 8.0F},     // A: lower-right
+                    {0.0F, 0.0F}, {8.0F, 8.0F}, {0.0F, 8.0F},     // B: upper-left
+                    36, 28);
+
+    // 2. Shared VERTICAL edge at x = 4.5 (through the centres of column 4).
+    //    It is a LEFT edge of the right triangle, so the right triangle gets column 4.
+    checkSharedEdge("fill rule, vertical edge", 9, 9,
+                    {4.5F, 0.0F}, {4.5F, 8.0F}, {0.0F, 4.0F},     // A: left of the edge
+                    {4.5F, 0.0F}, {9.0F, 4.0F}, {4.5F, 8.0F},     // B: right of the edge
+                    12, 20);
+
+    // 3. Shared HORIZONTAL edge at y = 4.5 (through the centres of row 4).
+    //    It is a TOP edge of the lower triangle, so the lower triangle gets row 4.
+    checkSharedEdge("fill rule, horizontal edge", 9, 9,
+                    {0.0F, 4.5F}, {8.0F, 4.5F}, {4.0F, 9.0F},     // A: above the edge
+                    {0.0F, 4.5F}, {4.0F, 0.0F}, {8.0F, 4.5F},     // B: below the edge
+                    12, 20);
+
+    // 4. Same diagonal square, but both triangles given CLOCKWISE: the result must not change.
+    checkSharedEdge("fill rule, diagonal (clockwise input)", 8, 8,
+                    {0.0F, 0.0F}, {8.0F, 8.0F}, {8.0F, 0.0F},
+                    {0.0F, 0.0F}, {0.0F, 8.0F}, {8.0F, 8.0F},
+                    36, 28);
+}
+
 
 int main()
 {
 
-
+    testEdgeFunction();
     testFrameBuffer();
     testRasterizer();
+    testFillRule();
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;
 }
