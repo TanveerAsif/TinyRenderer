@@ -33,7 +33,7 @@ int coveredPixels(uint32_t width, uint32_t height, const Vec2f& v1, const Vec2f&
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
-    drawTriangle(frameBuffer, v1, v2, v3, red);
+    rasterizeTriangle(frameBuffer, v1, v2, v3, red);
     return countPixels(frameBuffer, red);
 }
 
@@ -122,8 +122,8 @@ void testRasterizer()
     // Two triangles sharing the diagonal must fill the screen with no gaps
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(300, 200);
-    drawTriangle(frameBuffer, {0.0F, 0.0F}, {300.0F, 0.0F}, {0.0F, 200.0F}, red);
-    drawTriangle(frameBuffer, {300.0F, 0.0F}, {300.0F, 200.0F}, {0.0F, 200.0F}, red);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {300.0F, 0.0F}, {0.0F, 200.0F}, red);
+    rasterizeTriangle(frameBuffer, {300.0F, 0.0F}, {300.0F, 200.0F}, {0.0F, 200.0F}, red);
     check(countPixels(frameBuffer, red) == 300 * 200,
           "raster: two triangles sharing an edge leave no gaps");
 }
@@ -139,7 +139,7 @@ std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2f& v1, con
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
-    drawTriangle(frameBuffer, v1, v2, v3, red);
+    rasterizeTriangle(frameBuffer, v1, v2, v3, red);
 
     std::vector<bool> covered;
     for (const Pixel& p : frameBuffer.getImage())
@@ -211,8 +211,8 @@ void testSharedEdgeOrder()
 
     //dark grey background
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});
-    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
     ppmFile.write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
 
     // The diagonal belongs to A (blue) by the top-left rule, whatever the draw order
@@ -223,8 +223,8 @@ void testSharedEdgeOrder()
 
 
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
-    drawTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});    
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});    
     ppmFile.write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
 
     

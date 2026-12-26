@@ -3,7 +3,6 @@
 #include <vector>
 
 
-
 struct Vertex
 {
     Vec3f position;

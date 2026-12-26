@@ -67,12 +67,12 @@ inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
     return static_cast<int64_t>(b.x - a.x) * (p.y - a.y) - static_cast<int64_t>(b.y - a.y) * (p.x - a.x);
 }
 
-inline void drawTriangle(FrameBuffer& frameBuffer, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3, const Pixel& color)
+inline void rasterizeTriangle(FrameBuffer& frameBuffer, const Vec2f& viewportVertexV1, const Vec2f& viewportVertexV2, const Vec2f& viewportVertexV3, const Pixel& color)
 {
     // each pixel is dividied into 256x256 grid, 
-    const Vec2i v1s = snap(v1);
-    const Vec2i v2s = snap(v2);
-    const Vec2i v3s = snap(v3);
+    const Vec2i v1s = snap(viewportVertexV1);
+    const Vec2i v2s = snap(viewportVertexV2);
+    const Vec2i v3s = snap(viewportVertexV3);
 
    
 
