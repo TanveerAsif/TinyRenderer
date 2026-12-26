@@ -1,0 +1,30 @@
+# Unit cube: corners at +-1, centre at the origin.
+# 8 positions, 6 quad faces (= 12 triangles after splitting).
+# Faces are counter-clockwise when seen from OUTSIDE the cube.
+# Faces use the "v//vn" form (position index // normal index), as Blender exports them.
+# Indices start at 1.
+
+o Cube
+v -1.0 -1.0 -1.0
+v  1.0 -1.0 -1.0
+v  1.0  1.0 -1.0
+v -1.0  1.0 -1.0
+v -1.0 -1.0  1.0
+v  1.0 -1.0  1.0
+v  1.0  1.0  1.0
+v -1.0  1.0  1.0
+
+vn  0.0  0.0  1.0
+vn  0.0  0.0 -1.0
+vn  1.0  0.0  0.0
+vn -1.0  0.0  0.0
+vn  0.0  1.0  0.0
+vn  0.0 -1.0  0.0
+
+# front (+z), back (-z), right (+x), left (-x), top (+y), bottom (-y)
+f 5//1 6//1 7//1 8//1
+f 2//2 1//2 4//2 3//2
+f 6//3 2//3 3//3 7//3
+f 1//4 5//4 8//4 4//4
+f 8//5 7//5 3//5 4//5
+f 1//6 2//6 6//6 5//6

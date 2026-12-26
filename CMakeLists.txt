@@ -20,10 +20,13 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
 
-
+set(ASSETS_DIR "${CMAKE_SOURCE_DIR}/assets")
 set(OUTPUT_DIR "${CMAKE_SOURCE_DIR}/out")
 file(MAKE_DIRECTORY ${OUTPUT_DIR})
 file(MAKE_DIRECTORY ${OUTPUT_DIR}/tests)
+
+
+
 
 # Code shared by the renderer and the tests
 add_library(TinyRendererCore STATIC
@@ -40,11 +43,11 @@ target_compile_options(TinyRendererWarnings INTERFACE -Wall -Wextra -Wpedantic -
 
 # Renderer
 add_executable(TinyRenderer src/main.cpp)
-target_compile_definitions(TinyRenderer PRIVATE OUTPUT_DIR="${OUTPUT_DIR}")
+target_compile_definitions(TinyRenderer PRIVATE OUTPUT_DIR="${OUTPUT_DIR}" ASSETS_DIR="${ASSETS_DIR}")
 
 # Tests
 add_executable(TinyRendererTests tests/tests.cpp)
-target_compile_definitions(TinyRendererTests PRIVATE OUTPUT_DIR="${OUTPUT_DIR}")
+target_compile_definitions(TinyRendererTests PRIVATE OUTPUT_DIR="${OUTPUT_DIR}" ASSETS_DIR="${ASSETS_DIR}")
 
 target_link_libraries(TinyRendererCore PRIVATE TinyRendererWarnings)
 target_link_libraries(TinyRenderer PRIVATE TinyRendererCore TinyRendererWarnings)
