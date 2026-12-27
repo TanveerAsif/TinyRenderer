@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <print>
 
-inline bool write(const char* filePath, const FrameBuffer& frameBuffer)
+inline bool write(const char* filePath, const uint32_t width, const uint32_t height, const std::vector<Pixel>& colorBuffer)
 {
     FILE* file = std::fopen(filePath, "wb");
     if (!file)
@@ -15,15 +15,13 @@ inline bool write(const char* filePath, const FrameBuffer& frameBuffer)
         return false;
     }
 
-    const uint32_t width = frameBuffer.getWidth();
-    const uint32_t height = frameBuffer.getHeight();
     std::fprintf(file, "P6\n%u %u\n255\n", width, height);
 
     for (uint32_t r{height}; r > 0; r--)
     {
         for (uint32_t c{0}; c < width; ++c)
         {
-            const auto& pixel = frameBuffer.getColorBuffer()[(r - 1) * width + c];
+            const auto& pixel = colorBuffer[(r - 1) * width + c];
             std::fputc(pixel.r, file);
             std::fputc(pixel.g, file);
             std::fputc(pixel.b, file);

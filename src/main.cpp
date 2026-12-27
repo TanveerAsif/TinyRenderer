@@ -5,7 +5,7 @@
 #include "ObjLoader.h"
 #include "Renderer.h"
 #include "RenderState.h"
-
+#include "Texture.h"
 
 #include <cstdint>
 #include <numbers>
@@ -24,10 +24,10 @@ int main()
     frameBuffer.clear(Pixel{100u, 100u, 100u});
     
     
-    std::optional<Mesh> mesh = loadObj(ASSETS_DIR"/cube.obj");    
-    if (!mesh.has_value())
+    std::optional<Mesh> cubeMesh = loadObj(ASSETS_DIR"/cube.obj");    
+    if (!cubeMesh.has_value())
     {
-        std::println("Failed to load mesh");
+        std::println("Failed to load cubeMesh");
         return 1;
     }
 
@@ -52,12 +52,33 @@ int main()
     }};
 
     const RenderState renderState{.cullBack = true, .depthTest = true};
-    drawMesh(frameBuffer, *mesh, mvp, facePalette, renderState);    
+
+    const Texture texture = makeCheckerboard(64, 64, 8, Pixel{255u, 255u, 255u}, Pixel{0u, 0u, 255u});
+    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, renderState, &texture);    
     
     
-    
-    write(OUTPUT_DIR"/cube.ppm", frameBuffer);
-    writeDepthBuffer(OUTPUT_DIR"/cube_depth.ppm", frameBuffer);
+    // writing to PPM files
+    //write(OUTPUT_DIR"/cube.ppm", width, height, frameBuffer.getColorBuffer());
+    //writeDepthBuffer(OUTPUT_DIR"/cube_depth.ppm", frameBuffer);
+
+
+    // load quad
+    std::optional<Mesh> quadMesh = loadObj(ASSETS_DIR"/quad.obj");
+    if (!quadMesh.has_value())
+    {
+        std::println("Failed to load quadMesh");
+        return 1;
+    }
+    //frameBuffer.clear(Pixel{100u, 100u, 100u});
+    Mat4f quadModel = Mat4f::translate(Vec3f{0.0f, -1.0f, -5.25f}) * Mat4f::scale(Vec3f{4.0f, 1.0f, 4.0f});
+    Mat4f quadMvp = projection * view * quadModel;
+
+    drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, nullptr);
+    //write(OUTPUT_DIR"/quad.ppm", width, height, frameBuffer.getColorBuffer());
+    write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());
+
+
+
 
     return 0;
 }

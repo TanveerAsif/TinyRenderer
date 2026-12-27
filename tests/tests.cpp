@@ -2,6 +2,7 @@
 #include "PPMFile.h"
 #include "Rasterization.h"
 #include "RenderState.h"
+#include "Texture.h"
 
 #include <cstdio>
 #include <format>
@@ -73,7 +74,7 @@ void testFrameBuffer()
 
     // Write the file and read the raw bytes back
     const char* path = OUTPUT_DIR"/tests/framebuffer.ppm";
-    check(write(path, frameBuffer), "ppm: write succeeds");
+    check(write(path, 4, 3, frameBuffer.getColorBuffer()), "ppm: write succeeds");
 
     std::vector<unsigned char> data(1024);
     std::size_t size = 0;
@@ -216,7 +217,7 @@ void testSharedEdgeOrder()
     frameBuffer.clear(Pixel{30u, 30u, 30u});
     rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {0, 0u, 255u}, gNoCull);
     rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, {0, 255u, 0u}, gNoCull);
-    write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
+    write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", 200, 200, frameBuffer.getColorBuffer());
 
     // The diagonal belongs to A (blue) by the top-left rule, whatever the draw order
     check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge AB: blue triangle pixel count");
@@ -228,7 +229,7 @@ void testSharedEdgeOrder()
     frameBuffer.clear(Pixel{30u, 30u, 30u});
     rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, {0, 255u, 0u}, gNoCull);
     rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {0, 0u, 255u}, gNoCull);    
-    write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
+    write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", 200, 200, frameBuffer.getColorBuffer());
 
     
     check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge: blue triangle pixel count");
@@ -274,7 +275,7 @@ void testGradient()
     };
 
     fillGradient(frameBuffer);
-    check(write(OUTPUT_DIR"/tests/gradientTest.ppm", frameBuffer), "gradient: image written");
+    check(write(OUTPUT_DIR"/tests/gradientTest.ppm", 300, 200, frameBuffer.getColorBuffer()), "gradient: image written");
 
     // The real tests: each corner must have the expected colour
     const auto& image = frameBuffer.getColorBuffer();
@@ -420,6 +421,21 @@ void testDepth()
     }
 }
 
+void testTexture()
+{
+    const Pixel white{255, 255, 255};
+    const Pixel blue{0, 0, 255};
+    const uint32_t width = 64;
+    const uint32_t height = 64;
+    const Texture texture = makeCheckerboard(width, height, 8, white, blue);
+    check(texture.getTexel(0, 0) == white && texture.getTexel(8, 0) == blue &&
+          texture.getTexel(0, 8) == blue && texture.getTexel(8, 8) == white,
+          "texture: checkerboard alternates colors by cell");
+
+     const char* path = OUTPUT_DIR"/tests/checkboard.ppm";
+    check(write(path, width, height, texture.getImage()), "ppm: write succeeds");
+}
+
 int main()
 {
     testEdgeFunction();
@@ -430,6 +446,7 @@ int main()
     testSharedEdgeOrder();
     testWinding();
     testDepth();
+    testTexture();
 
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;

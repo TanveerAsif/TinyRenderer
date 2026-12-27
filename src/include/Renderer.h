@@ -3,9 +3,15 @@
 #include "FrameBuffer.h"
 #include "Mesh.h"
 #include "Pipeline.h"
+#include "Texture.h"
 #include <span>
     
-inline void drawMesh(FrameBuffer& frameBuffer, const Mesh& mesh, const Mat4f& mvp, std::span<const Pixel> facePalette, const RenderState& renderState)
+inline void drawMesh(FrameBuffer& frameBuffer, 
+                    const Mesh& mesh, 
+                    const Mat4f& mvp, 
+                    std::span<const Pixel> facePalette, 
+                    const RenderState& renderState,
+                    const Texture* texture)
 {
     for (uint32_t t{0}; t < mesh.indices.size(); t += 3u) 
     {
@@ -15,6 +21,6 @@ inline void drawMesh(FrameBuffer& frameBuffer, const Mesh& mesh, const Mat4f& mv
 
         const Pixel& color = facePalette[(t / 6u) % facePalette.size()];
 
-        drawTriangle(frameBuffer, v0, v1, v2, color, renderState);        
+        drawTriangle(frameBuffer, v0, v1, v2, color, renderState, texture);        
     }
 }

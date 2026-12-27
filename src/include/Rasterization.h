@@ -3,6 +3,8 @@
 #include "FrameBuffer.h"
 #include "Geometry.h"
 #include "RenderState.h"
+#include "Texture.h"
+#include "Sampler.h"
 
 
 #include <algorithm>
@@ -88,7 +90,8 @@ inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
 inline void rasterizeTriangle(FrameBuffer& frameBuffer, 
                             RasterVertex viewportVertexV1, RasterVertex viewportVertexV2, RasterVertex viewportVertexV3, 
                             const Pixel& color,
-                            const RenderState& renderState)
+                            const RenderState& renderState,
+                            const Texture* texture = nullptr)
 {
     // each pixel is dividied into 256x256 grid, 
     Vec2i v1s = snap({viewportVertexV1.position.x, viewportVertexV1.position.y});
@@ -114,6 +117,7 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
             area = -area;               // will use in depth testing
         }
     }
+    const float_t invArea = 1.0f / static_cast<float_t>(area);
    
     // the top-left rule includes samples on top/left edges and excludes right/bottom edges.    
     bool topLeft1 = isTopLeft(v1s, v2s);
@@ -130,11 +134,17 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
     const int32_t yMin = std::max(0, minY);
     const int32_t yMax = std::min(static_cast<int32_t>(frameBuffer.getHeight()) - 1, maxY);
 
+
+    auto interpolate = [invArea](const float_t w1, const float_t w2, const float_t w3, const int64_t e1, const int64_t e2, const int64_t e3)
+    {
+        return (w1 * static_cast<float_t>(e1) + w2 * static_cast<float_t>(e2) + w3 * static_cast<float_t>(e3)) * invArea;
+    };
+
     for (int32_t y = yMin; y <= yMax; ++y)
     {
         for (int32_t x = xMin; x <= xMax; ++x)
         {
-            // sample each pixel at its center128, 128)
+            // pixel centre = (x + 0.5, y + 0.5) = x·256 + 128 in fixed point.
             const int32_t px = x * 256 + 128;
             const int32_t py = y * 256 + 128;
             const int64_t e1 = edgeFunction(v1s, v2s, {px, py});
@@ -144,18 +154,36 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                 (e2 > 0 || (e2 == 0 && topLeft2)) &&
                 (e3 > 0 || (e3 == 0 && topLeft3)))
             {
-                if(!renderState.depthTest)
+  
+                float_t depth{0};
+                if (renderState.depthTest)
                 {
-                    frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);                    
-                }else {
-                    //d3·e1 + d1·e2 + d2·e3. Divide by area to normalize the barycentric weights.
-                    const float_t depth = (viewportVertexV3.position.z * static_cast<float_t>(e1) + viewportVertexV1.position.z * static_cast<float_t>(e2) + viewportVertexV2.position.z * static_cast<float_t>(e3)) / static_cast<float_t>(area);
-                    if (depth < frameBuffer.getDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y)))
+                    depth = interpolate(viewportVertexV3.position.z, viewportVertexV1.position.z, viewportVertexV2.position.z, e1, e2, e3);
+                    if(!(depth < frameBuffer.getDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y))))
                     {
-                        frameBuffer.setDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y), depth);
-                        frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);
+                        continue;
                     }
                 }
+
+                Pixel pixelColor = color;
+                if (texture != nullptr)
+                {
+                    const float_t weightInvW = interpolate(viewportVertexV3.invW, viewportVertexV1.invW, viewportVertexV2.invW, e1, e2, e3);
+                    const float_t weightUuvOverW = interpolate(viewportVertexV3.uvOverW.x, viewportVertexV1.uvOverW.x, viewportVertexV2.uvOverW.x, e1, e2, e3);
+                    const float_t weightVuvOverW = interpolate(viewportVertexV3.uvOverW.y, viewportVertexV1.uvOverW.y, viewportVertexV2.uvOverW.y, e1, e2, e3);
+                    
+                    const float_t u = weightUuvOverW / weightInvW;
+                    const float_t v = weightVuvOverW / weightInvW;
+                    pixelColor = sampleNearest(*texture, u, v);
+                }
+
+                if(renderState.depthTest)
+                {
+                    frameBuffer.setDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y), depth);
+                }
+                
+
+                frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), pixelColor);
             }
         }
     }

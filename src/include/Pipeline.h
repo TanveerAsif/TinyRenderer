@@ -4,7 +4,7 @@
 #include "Clipping.h"
 #include "Rasterization.h"
 #include "RenderState.h"    
-
+#include "Texture.h"
 
 // convert into NDC
 inline Vec3f convertIntoNDC(const Vec4f& clipVertex)
@@ -25,7 +25,8 @@ inline Vec3f convertViewportSpace(const Vec3f& ndcVertex, uint32_t width, uint32
 inline void drawTriangle(FrameBuffer& frameBuffer, 
                         const VertexShaderOutput& clipVertexV0, const VertexShaderOutput& clipVertexV1, const VertexShaderOutput& clipVertexV2, 
                         const Pixel& color,
-                        const RenderState& renderState)
+                        const RenderState& renderState,
+                        const Texture* texture)
 {
     ClipResult clipResult = clipNear(clipVertexV0, clipVertexV1, clipVertexV2);
     if(clipResult.count < 3)
@@ -48,11 +49,11 @@ inline void drawTriangle(FrameBuffer& frameBuffer,
        
  
 
-    rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[1], viewportVertices[2], color, renderState);    
+    rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[1], viewportVertices[2], color, renderState, texture);    
     
     if(clipResult.count == 4)
     {
-        rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[2], viewportVertices[3], color, renderState);
+        rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[2], viewportVertices[3], color, renderState, texture);
     }
 }
 
