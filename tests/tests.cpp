@@ -33,7 +33,7 @@ int countPixels(const FrameBuffer& frameBuffer, const Pixel& color)
 }
 
 // Draws one triangle into a fresh framebuffer and returns how many pixels it covered.
-int coveredPixels(uint32_t width, uint32_t height, const Vec3f& v1, const Vec3f& v2, const Vec3f& v3)
+int coveredPixels(uint32_t width, uint32_t height, RasterVertex v1,  RasterVertex v2, RasterVertex v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
@@ -100,33 +100,33 @@ void testFrameBuffer()
 void testRasterizer()
 {
     // Figure 6 from the Milestone 1 doc
-    check(coveredPixels(12, 9, {1.5F, 0.8F, 0.0F}, {10.8F, 3.4F, 0.0F}, {3.6F, 8.4F, 0.0F}) == 33,
+    check(coveredPixels(12, 9, {{1.5F, 0.8F, 0.0F}}, {{10.8F, 3.4F, 0.0F}}, {{3.6F, 8.4F, 0.0F}}) == 33,
           "raster: Figure 6 covers 33 pixels");
-    check(coveredPixels(12, 9, {1.5F, 0.8F, 0.0F}, {3.6F, 8.4F, 0.0F}, {10.8F, 3.4F, 0.0F}) == 33,
+    check(coveredPixels(12, 9, {{1.5F, 0.8F, 0.0F}}, {{3.6F, 8.4F, 0.0F}}, {{10.8F, 3.4F, 0.0F}}) == 33,
           "raster: reversed winding covers the same 33 pixels");
 
     // Sampling at the pixel centre (x + 0.5, y + 0.5)
     // Part A: the centres of pixels (2,1) and (1,2) lie exactly on the long edge (E == 0),
     // and `E >= 0` includes them -> 3 pixels.
     // Part B: the top-left rule excludes them (right edge) -> 1 pixel.
-    check(coveredPixels(4, 4, {1.4F, 1.4F, 0.0F}, {2.6F, 1.4F, 0.0F}, {1.4F, 2.6F, 0.0F}) == 1,
+    check(coveredPixels(4, 4, {{1.4F, 1.4F, 0.0F}}, {{2.6F, 1.4F, 0.0F}}, {{1.4F, 2.6F, 0.0F}}) == 1,
           "raster: tiny triangle around a pixel centre covers 1 pixel");
-    check(coveredPixels(300, 200, {0.0F, 0.0F, 0.0F}, {0.0F, 100.0F, 0.0F}, {200.0F, 0.0F, 0.0F}) == 10000,
+    check(coveredPixels(300, 200, {{0.0F, 0.0F, 0.0F}}, {{0.0F, 100.0F, 0.0F}}, {{200.0F, 0.0F, 0.0F}}) == 10000,
           "raster: 200x100 right triangle covers exactly its area (10000)");
 
     // Special cases
-    check(coveredPixels(300, 200, {10.0F, 10.0F, 0.0F}, {50.0F, 50.0F, 0.0F}, {90.0F, 90.0F, 0.0F}) == 0,
+    check(coveredPixels(300, 200, {{10.0F, 10.0F, 0.0F}}, {{50.0F, 50.0F, 0.0F}}, {{90.0F, 90.0F, 0.0F}}) == 0,
           "raster: degenerate (collinear) triangle draws nothing");
-    check(coveredPixels(300, 200, {-500.0F, -500.0F, 0.0F}, {-400.0F, -500.0F, 0.0F}, {-450.0F, -400.0F, 0.0F}) == 0,
+    check(coveredPixels(300, 200, {{-500.0F, -500.0F, 0.0F}}, {{-400.0F, -500.0F, 0.0F}}, {{-450.0F, -400.0F, 0.0F}}) == 0,
           "raster: fully off-screen triangle draws nothing");
-    check(coveredPixels(300, 200, {-50.0F, 50.0F, 0.0F}, {100.0F, -30.0F, 0.0F}, {150.0F, 150.0F, 0.0F}) > 0,
+    check(coveredPixels(300, 200, {{-50.0F, 50.0F, 0.0F}}, {{100.0F, -30.0F, 0.0F}}, {{150.0F, 150.0F, 0.0F}}) > 0,
           "raster: partly off-screen triangle draws its visible part");
 
     // Two triangles sharing the diagonal must fill the screen with no gaps
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(300, 200);
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {300.0F, 0.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, red, gNoCull);
-    rasterizeTriangle(frameBuffer, {300.0F, 0.0F, 0.0F}, {300.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, red, gNoCull);
+    rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{300.0F, 0.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, red, gNoCull);
+    rasterizeTriangle(frameBuffer, {{300.0F, 0.0F, 0.0F}}, {{300.0F, 200.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, red, gNoCull);
     check(countPixels(frameBuffer, red) == 300 * 200,
           "raster: two triangles sharing an edge leave no gaps");
 }
@@ -138,7 +138,7 @@ void testRasterizer()
 // ---------------------------------------------------------------------------
 
 // Which pixels one triangle covers (true = covered), drawn into its own framebuffer.
-std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec3f& v1, const Vec3f& v2, const Vec3f& v3)
+std::vector<bool> coverage(uint32_t width, uint32_t height, const RasterVertex& v1, const RasterVertex& v2, const RasterVertex& v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
@@ -155,8 +155,8 @@ std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec3f& v1, con
 //   - triangle B covers exactly expectedB pixels
 //   - no pixel is covered by both (no double drawing on the shared edge)
 void checkSharedEdge(const char* name, uint32_t width, uint32_t height,
-                     const Vec3f& a1, const Vec3f& a2, const Vec3f& a3,
-                     const Vec3f& b1, const Vec3f& b2, const Vec3f& b3,
+                     const RasterVertex& a1, const RasterVertex& a2, const RasterVertex& a3,
+                     const RasterVertex& b1, const RasterVertex& b2, const RasterVertex& b3,
                      int expectedA, int expectedB)
 {
     const std::vector<bool> a = coverage(width, height, a1, a2, a3);
@@ -181,28 +181,28 @@ void testFillRule()
     // 1. Square split along its diagonal. The diagonal is a LEFT edge of A (lower-right)
     //    and a right edge of B (upper-left), so A gets the 8 diagonal pixels.
     checkSharedEdge("fill rule, diagonal", 8, 8,
-                    {0.0F, 0.0F, 0.0F}, {8.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F},     // A: lower-right
-                    {0.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F}, {0.0F, 8.0F, 0.0F},     // B: upper-left
+                    {{0.0F, 0.0F, 0.0F}}, {{8.0F, 0.0F, 0.0F}}, {{8.0F, 8.0F, 0.0F}},     // A: lower-right
+                    {{0.0F, 0.0F, 0.0F}}, {{8.0F, 8.0F, 0.0F}}, {{0.0F, 8.0F, 0.0F}},     // B: upper-left
                     36, 28);
 
     // 2. Shared VERTICAL edge at x = 4.5 (through the centres of column 4).
     //    It is a LEFT edge of the right triangle, so the right triangle gets column 4.
     checkSharedEdge("fill rule, vertical edge", 9, 9,
-                    {4.5F, 0.0F, 0.0F}, {4.5F, 8.0F, 0.0F}, {0.0F, 4.0F, 0.0F},     // A: left of the edge
-                    {4.5F, 0.0F, 0.0F}, {9.0F, 4.0F, 0.0F}, {4.5F, 8.0F, 0.0F},     // B: right of the edge
+                    {{4.5F, 0.0F, 0.0F}}, {{4.5F, 8.0F, 0.0F}}, {{0.0F, 4.0F, 0.0F}},     // A: left of the edge
+                    {{4.5F, 0.0F, 0.0F}}, {{9.0F, 4.0F, 0.0F}}, {{4.5F, 8.0F, 0.0F}},     // B: right of the edge
                     12, 20);
 
     // 3. Shared HORIZONTAL edge at y = 4.5 (through the centres of row 4).
     //    It is a TOP edge of the lower triangle, so the lower triangle gets row 4.
     checkSharedEdge("fill rule, horizontal edge", 9, 9,
-                    {0.0F, 4.5F, 0.0F}, {8.0F, 4.5F, 0.0F}, {4.0F, 9.0F, 0.0F},     // A: above the edge
-                    {0.0F, 4.5F, 0.0F}, {4.0F, 0.0F, 0.0F}, {8.0F, 4.5F, 0.0F},     // B: below the edge
+                    {{0.0F, 4.5F, 0.0F}}, {{8.0F, 4.5F, 0.0F}}, {{4.0F, 9.0F, 0.0F}},     // A: above the edge
+                    {{0.0F, 4.5F, 0.0F}}, {{4.0F, 0.0F, 0.0F}}, {{8.0F, 4.5F, 0.0F}},     // B: below the edge
                     12, 20);
 
     // 4. Same diagonal square, but both triangles given CLOCKWISE: the result must not change.
     checkSharedEdge("fill rule, diagonal (clockwise input)", 8, 8,
-                    {0.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F}, {8.0F, 0.0F, 0.0F},
-                    {0.0F, 0.0F, 0.0F}, {0.0F, 8.0F, 0.0F}, {8.0F, 8.0F, 0.0F},
+                    {{0.0F, 0.0F, 0.0F}}, {{8.0F, 8.0F, 0.0F}}, {{8.0F, 0.0F, 0.0F}},
+                    {{0.0F, 0.0F, 0.0F}}, {{0.0F, 8.0F, 0.0F}}, {{8.0F, 8.0F, 0.0F}},
                     36, 28);
 }
 
@@ -214,8 +214,8 @@ void testSharedEdgeOrder()
 
     //dark grey background
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0, 0u, 255u}, gNoCull);
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, {0, 255u, 0u}, gNoCull);
+    rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {0, 0u, 255u}, gNoCull);
+    rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, {0, 255u, 0u}, gNoCull);
     write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
 
     // The diagonal belongs to A (blue) by the top-left rule, whatever the draw order
@@ -226,8 +226,8 @@ void testSharedEdgeOrder()
 
 
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, {0, 255u, 0u}, gNoCull);
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0, 0u, 255u}, gNoCull);    
+    rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {{0.0F, 200.0F, 0.0F}}, {0, 255u, 0u}, gNoCull);
+    rasterizeTriangle(frameBuffer, {{0.0F, 0.0F, 0.0F}}, {{200.0F, 0.0F, 0.0F}}, {{200.0F, 200.0F, 0.0F}}, {0, 0u, 255u}, gNoCull);    
     write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
 
     
@@ -294,7 +294,7 @@ void testWinding()
     const RenderState cullBack{.cullBack = true, .depthTest = false};
     const RenderState noCull{.cullBack = false, .depthTest = false};
 
-    auto draw = [&](const Vec3f& a, const Vec3f& b, const Vec3f& c, const RenderState& state)
+    auto draw = [&](const RasterVertex& a, const RasterVertex& b, const RasterVertex& c, const RenderState& state)
     {
         FrameBuffer frameBuffer(16, 16);
         rasterizeTriangle(frameBuffer, a, b, c, red, state);
@@ -313,17 +313,17 @@ void testWinding()
     };
 
     // Counter-clockwise triangles (y up); swapping the last two corners makes them clockwise.
-    const Vec3f triangles[][3] = {
-        {{1.5F, 1.5F, 0.0F}, {9.5F, 1.5F, 0.0F}, {1.5F, 9.5F, 0.0F}},     // right angle, pixel centres on all 3 edges
-        {{2.5F, 2.5F, 0.0F}, {10.5F, 6.5F, 0.0F}, {4.5F, 12.5F, 0.0F}},   // no horizontal or vertical edge
-        {{0.5F, 8.5F, 0.0F}, {8.5F, 0.5F, 0.0F}, {12.5F, 12.5F, 0.0F}},   // long diagonal edge
+    const RasterVertex triangles[][3] = {
+        {{{1.5F, 1.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{9.5F, 1.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{1.5F, 9.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}},     // right angle, pixel centres on all 3 edges
+        {{{2.5F, 2.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{10.5F, 6.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{4.5F, 12.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}},   // no horizontal or vertical edge
+        {{{0.5F, 8.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{8.5F, 0.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}, {{12.5F, 12.5F, 0.0F}, 1.0F, {0.0F, 0.0F}}},   // long diagonal edge
     };
 
     for (std::size_t i = 0; i < std::size(triangles); ++i)
     {
-        const Vec3f& a = triangles[i][0];
-        const Vec3f& b = triangles[i][1];
-        const Vec3f& c = triangles[i][2];
+        const RasterVertex& a = triangles[i][0];
+        const RasterVertex& b = triangles[i][1];
+        const RasterVertex& c = triangles[i][2];
 
         const FrameBuffer ccw = draw(a, b, c, noCull);
         const FrameBuffer cw  = draw(a, c, b, noCull);
@@ -368,8 +368,8 @@ void testDepth()
     }
 
     // Two overlapping triangles: a big near one (depth 0.2) and a big far one (depth 0.8).
-    const Vec3f n1{0.0F, 0.0F, 0.2F}, n2{20.0F, 0.0F, 0.2F}, n3{0.0F, 20.0F, 0.2F};
-    const Vec3f f1{0.0F, 0.0F, 0.8F}, f2{20.0F, 0.0F, 0.8F}, f3{0.0F, 20.0F, 0.8F};
+    const RasterVertex n1{{0.0F, 0.0F, 0.2F}, 1.0F, {0.0F, 0.0F}}, n2{{20.0F, 0.0F, 0.2F}, 1.0F, {0.0F, 0.0F}}, n3{{0.0F, 20.0F, 0.2F}, 1.0F, {0.0F, 0.0F}};
+    const RasterVertex f1{{0.0F, 0.0F, 0.8F}, 1.0F, {0.0F, 0.0F}}, f2{{20.0F, 0.0F, 0.8F}, 1.0F, {0.0F, 0.0F}}, f3{{0.0F, 20.0F, 0.8F}, 1.0F, {0.0F, 0.0F}};
     auto drawPair = [&](bool nearFirst, const RenderState& state)
     {
         FrameBuffer frameBuffer(20, 20);

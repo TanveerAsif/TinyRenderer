@@ -23,7 +23,7 @@ inline Vec3f convertViewportSpace(const Vec3f& ndcVertex, uint32_t width, uint32
 
 
 inline void drawTriangle(FrameBuffer& frameBuffer, 
-                        const Vec4f& clipVertexV0, const Vec4f& clipVertexV1, const Vec4f& clipVertexV2, 
+                        const VertexShaderOutput& clipVertexV0, const VertexShaderOutput& clipVertexV1, const VertexShaderOutput& clipVertexV2, 
                         const Pixel& color,
                         const RenderState& renderState)
 {
@@ -34,13 +34,16 @@ inline void drawTriangle(FrameBuffer& frameBuffer,
     }   
 
     // max = 4 vertices after clipping
-    std::array<Vec3f, 4> viewportVertices{};
+    std::array<RasterVertex, 4> viewportVertices{};
     for (uint32_t idx{0}; idx < clipResult.count; ++idx) 
     {
         const Vec4f& clipVertex = clipResult.v[idx];
         const Vec3f ndcVertex = convertIntoNDC(clipVertex);
         const Vec3f viewportVertex = convertViewportSpace(ndcVertex, frameBuffer.getWidth(), frameBuffer.getHeight());
-        viewportVertices[idx] = viewportVertex;
+        viewportVertices[idx].position = viewportVertex;
+        viewportVertices[idx].invW = 1.0f / clipVertex.w;
+        viewportVertices[idx].uvOverW = {clipResult.uv[idx].x * viewportVertices[idx].invW,
+                                         clipResult.uv[idx].y * viewportVertices[idx].invW};
     }
        
  

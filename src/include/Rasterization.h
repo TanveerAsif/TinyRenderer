@@ -8,6 +8,17 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
+
+
+
+struct RasterVertex
+{
+    Vec3f position{};   // screen x, y and depth
+    float_t invW{};     // 1 / w
+    Vec2f uvOverW{};    // (u/w, v/w) perspective-correct interpolation
+};
+
 
 //--------------------------------------------------------------------------------
 // Rule for y up, CCW: top = horizontal going left, left = going down.
@@ -60,6 +71,14 @@ inline Vec2i snap(const Vec2f& vertex)
 
 
 
+inline void swap(RasterVertex& a, RasterVertex& b)
+{
+    std::swap(a.position, b.position);
+    std::swap(a.invW, b.invW);
+    std::swap(a.uvOverW, b.uvOverW);
+}
+
+
 // Tells the distance of point p from the directed line through a and b.
 inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
 {
@@ -67,18 +86,14 @@ inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
 }
 
 inline void rasterizeTriangle(FrameBuffer& frameBuffer, 
-    const Vec3f& viewportVertexV1, const Vec3f& viewportVertexV2, const Vec3f& viewportVertexV3, 
-    const Pixel& color,
-    const RenderState& renderState)
+                            RasterVertex viewportVertexV1, RasterVertex viewportVertexV2, RasterVertex viewportVertexV3, 
+                            const Pixel& color,
+                            const RenderState& renderState)
 {
     // each pixel is dividied into 256x256 grid, 
-    Vec2i v1s = snap({viewportVertexV1.x, viewportVertexV1.y});
-    Vec2i v2s = snap({viewportVertexV2.x, viewportVertexV2.y});
-    Vec2i v3s = snap({viewportVertexV3.x, viewportVertexV3.y});
-
-    float_t d1 = viewportVertexV1.z;
-    float_t d2 = viewportVertexV2.z;
-    float_t d3 = viewportVertexV3.z;
+    Vec2i v1s = snap({viewportVertexV1.position.x, viewportVertexV1.position.y});
+    Vec2i v2s = snap({viewportVertexV2.position.x, viewportVertexV2.position.y});
+    Vec2i v3s = snap({viewportVertexV3.position.x, viewportVertexV3.position.y});
 
     int64_t area = edgeFunction(v1s, v2s, v3s);    
     if (area == 0)
@@ -94,8 +109,8 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
             return;
         }else{
             // Swap vertices to make the triangle counter-clockwise. so top-left rule of isTopLeft applies consistently.            
+            swap(viewportVertexV2, viewportVertexV3);
             std::swap(v2s, v3s);
-            std::swap(d2, d3);
             area = -area;               // will use in depth testing
         }
     }
@@ -134,7 +149,7 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                     frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);                    
                 }else {
                     //d3·e1 + d1·e2 + d2·e3. Divide by area to normalize the barycentric weights.
-                    const float_t depth = (d3 * static_cast<float_t>(e1) + d1 * static_cast<float_t>(e2) + d2 * static_cast<float_t>(e3)) / static_cast<float_t>(area);
+                    const float_t depth = (viewportVertexV3.position.z * static_cast<float_t>(e1) + viewportVertexV1.position.z * static_cast<float_t>(e2) + viewportVertexV2.position.z * static_cast<float_t>(e3)) / static_cast<float_t>(area);
                     if (depth < frameBuffer.getDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y)))
                     {
                         frameBuffer.setDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y), depth);

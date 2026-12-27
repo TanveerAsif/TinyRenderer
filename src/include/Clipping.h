@@ -14,41 +14,53 @@
 struct ClipResult
 {
     std::array<Vec4f, 4> v{};
+    std::array<Vec2f, 4> uv{};
     uint32_t count{0};
+};
+
+
+struct VertexShaderOutput
+{
+    Vec4f position{};  //gl_Position, Clip Space
+    Vec2f uv{};
+
 };
 
 // Clips the triangle (a, b, c), given in clip space (after P * V * M, before the divide),
 // against the near plane z = -w. Every output vertex has z + w >= 0, so w >= near > 0.
-inline ClipResult clipNear(const Vec4f& a, const Vec4f& b, const Vec4f& c)
+inline ClipResult clipNear(const VertexShaderOutput& a, const VertexShaderOutput& b, const VertexShaderOutput& c)
 {
     ClipResult result{};
 
-    const std::array<Vec4f, 3> vertices{a, b, c};
+    const std::array<VertexShaderOutput, 3> vertices{a, b, c};
 
     
     std::array<std::float_t, 3> distances{};
-    distances[0] = a.z + a.w;
-    distances[1] = b.z + b.w;
-    distances[2] = c.z + c.w;
+    distances[0] = a.position.z + a.position.w;
+    distances[1] = b.position.z + b.position.w;
+    distances[2] = c.position.z + c.position.w;
 
     for (uint32_t idx{0}; idx < 3u; ++idx) 
     {
-        const Vec4f& P = vertices[idx];
-        const Vec4f& Q = vertices[(idx + 1u) % 3u];
+        const VertexShaderOutput& P = vertices[idx];
+        const VertexShaderOutput& Q = vertices[(idx + 1u) % 3u];
         const std::float_t dP = distances[idx];
         const std::float_t dQ = distances[(idx + 1u) % 3u];
 
         // This vertex is inside the near plane: keep it.
         if (dP >= 0.0F)
         {
-            result.v[result.count++] = P;
+            result.v[result.count] = P.position;
+            result.uv[result.count++] = P.uv;
         }
 
         // This vertex is inside and next is outside, or vice versa: that's why edge crosses the near plane.
         // Add the intersection point.
         if ((dP >= 0.0F) != (dQ >= 0.0F))
         {
-            result.v[result.count++] = lerp(Q, P, dQ / (dQ - dP));
+            const std::float_t t = dQ / (dQ - dP);
+            result.v[result.count] = lerp(Q.position, P.position, t);
+            result.uv[result.count++] = lerp(Q.uv, P.uv, t);
         }
     
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 
 
@@ -163,10 +164,23 @@ struct Mat4f
 
 
 
-inline Vec4f lerp(const Vec4f& p, const Vec4f& q, std::float_t t)
+// lerp support for Vec2f and Vec3f 
+// Component-wise addition, subtraction and scalar multiplication.
+inline Vec2f operator+(const Vec2f& a, const Vec2f& b) { return {a.x + b.x, a.y + b.y}; }
+inline Vec2f operator-(const Vec2f& a, const Vec2f& b) { return {a.x - b.x, a.y - b.y}; }
+inline Vec2f operator*(const Vec2f& a, std::float_t s) { return {a.x * s, a.y * s}; }
+
+inline Vec3f operator+(const Vec3f& a, const Vec3f& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec3f operator-(const Vec3f& a, const Vec3f& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec3f operator*(const Vec3f& a, std::float_t s) { return {a.x * s, a.y * s, a.z * s}; }
+
+// Linear interpolation: t = 0 gives p, t = 1 gives q.
+// Works for any type with a + b, a - b and a * float: float, Vec2f, Vec3f, Vec4f.
+template <typename T>
+    requires requires(T a, std::float_t s) { { a + a } -> std::convertible_to<T>;
+                                             { a - a } -> std::convertible_to<T>;
+                                             { a * s } -> std::convertible_to<T>; }
+inline T lerp(const T& p, const T& q, std::float_t t)
 {
-    return {p.x + t * (q.x - p.x),
-            p.y + t * (q.y - p.y),
-            p.z + t * (q.z - p.z),
-            p.w + t * (q.w - p.w)};
+    return p + (q - p) * t;
 }
