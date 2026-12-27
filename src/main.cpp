@@ -51,7 +51,9 @@ int main()
         {255,   0, 255},   // bottom magenta
     }};
 
-    const RenderState renderState{.cullBack = true, .depthTest = true};
+    const RenderState renderState{.cullBack = true, .depthTest = true, 
+        .sampler = SamplerState{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::Bilinear}
+    };
 
     const Texture texture = makeCheckerboard(64, 64, 8, Pixel{255u, 255u, 255u}, Pixel{0u, 0u, 255u});
     drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, renderState, &texture);    
@@ -73,7 +75,7 @@ int main()
     Mat4f quadModel = Mat4f::translate(Vec3f{0.0f, -1.0f, -5.25f}) * Mat4f::scale(Vec3f{4.0f, 1.0f, 4.0f});
     Mat4f quadMvp = projection * view * quadModel;
 
-    drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, nullptr);
+    drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, &texture);
     //write(OUTPUT_DIR"/quad.ppm", width, height, frameBuffer.getColorBuffer());
     write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());
 

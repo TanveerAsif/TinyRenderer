@@ -174,7 +174,16 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                     
                     const float_t u = weightUuvOverW / weightInvW;
                     const float_t v = weightVuvOverW / weightInvW;
-                    pixelColor = sampleNearest(*texture, u, v);
+                    switch (renderState.sampler.filter)
+                    {
+                        case FilterMode::Bilinear:
+                            pixelColor = sampleBilinear(*texture, renderState.sampler, u, v);
+                            break;
+                        case FilterMode::Nearest:
+                        default:
+                            pixelColor = sampleNearest(*texture, renderState.sampler, u, v);
+                            break;
+                    }
                 }
 
                 if(renderState.depthTest)

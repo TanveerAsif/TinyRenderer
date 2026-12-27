@@ -3,6 +3,7 @@
 #include "Rasterization.h"
 #include "RenderState.h"
 #include "Texture.h"
+#include "Sampler.h"
 
 #include <cstdio>
 #include <format>
@@ -436,6 +437,58 @@ void testTexture()
     check(write(path, width, height, texture.getImage()), "ppm: write succeeds");
 }
 
+// Texture unit: nearest / bilinear filtering and repeat / clamp wrapping on a 2x2 texture.
+// Texels (row 0 = bottom): (0,0) black, (1,0) white, (0,1) white, (1,1) black.
+// Texel centres are at u, v = 0.25 and 0.75.
+void testSampler()
+{
+    const Pixel black{0, 0, 0};
+    const Pixel white{255, 255, 255};
+    const Pixel grey{128, 128, 128};   // 127.5 rounded to nearest
+    const Texture texture = makeCheckerboard(2, 2, 1, black, white);
+
+    const SamplerState nearestRepeat{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::Nearest};
+    const SamplerState nearestClamp{.wrapU = WrapMode::Clamp, .wrapV = WrapMode::Clamp, .filter = FilterMode::Nearest};
+    const SamplerState bilinearRepeat{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::Bilinear};
+    const SamplerState bilinearClamp{.wrapU = WrapMode::Clamp, .wrapV = WrapMode::Clamp, .filter = FilterMode::Bilinear};
+
+    // Nearest: the texel that contains the point
+    check(sampleNearest(texture, nearestRepeat, 0.25F, 0.25F) == black, "sampler: nearest (0.25,0.25) = texel (0,0) black");
+    check(sampleNearest(texture, nearestRepeat, 0.75F, 0.25F) == white, "sampler: nearest (0.75,0.25) = texel (1,0) white");
+
+    // Wrap modes with nearest
+    check(sampleNearest(texture, nearestRepeat, 1.25F, 0.25F) == black, "sampler: nearest repeat (1.25,0.25) = same as 0.25, black");
+    check(sampleNearest(texture, nearestRepeat, -0.25F, 0.25F) == white, "sampler: nearest repeat (-0.25,0.25) = same as 0.75, white");
+    check(sampleNearest(texture, nearestClamp, 1.25F, 0.25F) == white, "sampler: nearest clamp (1.25,0.25) = edge texel (1,0) white");
+    check(sampleNearest(texture, nearestClamp, -0.25F, 0.25F) == black, "sampler: nearest clamp (-0.25,0.25) = edge texel (0,0) black");
+
+    // Bilinear: exactly on a texel centre, halfway between two, and the middle of all four
+    check(sampleBilinear(texture, bilinearRepeat, 0.25F, 0.25F) == black, "sampler: bilinear on texel centre (0.25,0.25) = black, weight 1");
+    check(sampleBilinear(texture, bilinearRepeat, 0.5F, 0.25F) == grey, "sampler: bilinear (0.5,0.25) = halfway black/white = 128");
+    check(sampleBilinear(texture, bilinearRepeat, 0.5F, 0.5F) == grey, "sampler: bilinear (0.5,0.5) = average of all 4 = 128");
+
+    // Bilinear at the edge: repeat blends with the opposite column, clamp does not
+    check(sampleBilinear(texture, bilinearRepeat, 0.0F, 0.25F) == grey, "sampler: bilinear repeat (0.0,0.25) blends with opposite edge = 128");
+    check(sampleBilinear(texture, bilinearClamp, 0.0F, 0.25F) == black, "sampler: bilinear clamp (0.0,0.25) has no outside neighbour = black");
+
+    // wrapCoordinate on its own, size 64. (A 2x2 texture cannot catch a wrong repeat formula:
+    // for size 2, even abs(i % 2) happens to give the right answer.)
+    struct WrapCase { int32_t i; uint32_t clamp, repeat, mirrored; };
+    const WrapCase wrapCases[] = {
+        {5, 5, 5, 5}, {63, 63, 63, 63}, {64, 63, 0, 63}, {150, 63, 22, 22},
+        {-1, 0, 63, 0}, {-64, 0, 0, 63}, {-65, 0, 63, 63}, {127, 63, 63, 0},
+    };
+    for (const WrapCase& c : wrapCases)
+    {
+        check(wrapCoordinate(c.i, 64, WrapMode::Clamp) == c.clamp,
+              std::format("wrap: clamp({}) = {}", c.i, c.clamp).c_str());
+        check(wrapCoordinate(c.i, 64, WrapMode::Repeat) == c.repeat,
+              std::format("wrap: repeat({}) = {}", c.i, c.repeat).c_str());
+        check(wrapCoordinate(c.i, 64, WrapMode::MirroredRepeat) == c.mirrored,
+              std::format("wrap: mirrored({}) = {}", c.i, c.mirrored).c_str());
+    }
+}
+
 int main()
 {
     testEdgeFunction();
@@ -447,6 +500,7 @@ int main()
     testWinding();
     testDepth();
     testTexture();
+    testSampler();
 
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;
