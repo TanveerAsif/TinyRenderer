@@ -1,12 +1,16 @@
 #pragma once
+
 #include "FrameBuffer.h"
 #include "Geometry.h"
+#include "RenderState.h"
+
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
 //--------------------------------------------------------------------------------
-// Determine whether an edge is a top or left edge for the top-left fill rule.
+// Rule for y up, CCW: top = horizontal going left, left = going down.
 inline bool isTopLeft(Vec2i a, Vec2i b)
 {
     /* Triangle with a flat bottom
@@ -40,11 +44,6 @@ inline bool isTopLeft(Vec2i a, Vec2i b)
     return isTop || isLeft;
 }
 
-// Rule for y up, CCW: top = horizontal going left, left = going down.
-inline bool isTopLeft(Vec2i a, Vec2i b, bool ccw)
-{
-    return ccw ? isTopLeft(a, b) : isTopLeft(b, a);
-}
 //--------------------------------------------------------------------------------
 
 
@@ -52,7 +51,7 @@ inline bool isTopLeft(Vec2i a, Vec2i b, bool ccw)
 // Snap floating-point vertices to a 1/256-pixel grid.
 //--------------------------------------------------------------------------------
 
-inline Vec2i snap(Vec2f vertex)
+inline Vec2i snap(const Vec2f& vertex)
 {
     return {static_cast<int32_t>(std::round(vertex.x * 256)),
             static_cast<int32_t>(std::round(vertex.y * 256))};
@@ -67,26 +66,45 @@ inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
     return static_cast<int64_t>(b.x - a.x) * (p.y - a.y) - static_cast<int64_t>(b.y - a.y) * (p.x - a.x);
 }
 
-inline void rasterizeTriangle(FrameBuffer& frameBuffer, const Vec2f& viewportVertexV1, const Vec2f& viewportVertexV2, const Vec2f& viewportVertexV3, const Pixel& color)
+inline void rasterizeTriangle(FrameBuffer& frameBuffer, 
+    const Vec3f& viewportVertexV1, const Vec3f& viewportVertexV2, const Vec3f& viewportVertexV3, 
+    const Pixel& color,
+    const RenderState& renderState)
 {
     // each pixel is dividied into 256x256 grid, 
-    const Vec2i v1s = snap(viewportVertexV1);
-    const Vec2i v2s = snap(viewportVertexV2);
-    const Vec2i v3s = snap(viewportVertexV3);
+    Vec2i v1s = snap({viewportVertexV1.x, viewportVertexV1.y});
+    Vec2i v2s = snap({viewportVertexV2.x, viewportVertexV2.y});
+    Vec2i v3s = snap({viewportVertexV3.x, viewportVertexV3.y});
 
-   
+    float_t d1 = viewportVertexV1.z;
+    float_t d2 = viewportVertexV2.z;
+    float_t d3 = viewportVertexV3.z;
 
-    const int64_t area = edgeFunction(v1s, v2s, v3s);    
+    int64_t area = edgeFunction(v1s, v2s, v3s);    
     if (area == 0)
     {
         return;
     }
 
-    // Part B: the top-left rule includes samples on top/left edges and excludes right/bottom edges.
-    const bool ccw = area > 0;
-    const bool topLeft1 = isTopLeft(v1s, v2s, ccw);
-    const bool topLeft2 = isTopLeft(v2s, v3s, ccw);
-    const bool topLeft3 = isTopLeft(v3s, v1s, ccw);
+   
+    if(area < 0)
+    {
+        if(renderState.cullBack)
+        {
+            return;
+        }else{
+            // Swap vertices to make the triangle counter-clockwise. so top-left rule of isTopLeft applies consistently.            
+            std::swap(v2s, v3s);
+            std::swap(d2, d3);
+            area = -area;               // will use in depth testing
+        }
+    }
+   
+    // the top-left rule includes samples on top/left edges and excludes right/bottom edges.    
+    bool topLeft1 = isTopLeft(v1s, v2s);
+    bool topLeft2 = isTopLeft(v2s, v3s);
+    bool topLeft3 = isTopLeft(v3s, v1s);
+
 
     const std::int32_t minX = std::min({v1s.x>>8, v2s.x>>8, v3s.x>>8});
     const std::int32_t maxX = std::max({v1s.x>>8, v2s.x>>8, v3s.x>>8});
@@ -107,11 +125,22 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer, const Vec2f& viewportVer
             const int64_t e1 = edgeFunction(v1s, v2s, {px, py});
             const int64_t e2 = edgeFunction(v2s, v3s, {px, py});
             const int64_t e3 = edgeFunction(v3s, v1s, {px, py});
-            if ((ccw ? (e1 > 0 || (e1 == 0 && topLeft1)) : (e1 < 0 || (e1 == 0 && topLeft1))) &&
-                (ccw ? (e2 > 0 || (e2 == 0 && topLeft2)) : (e2 < 0 || (e2 == 0 && topLeft2))) &&
-                (ccw ? (e3 > 0 || (e3 == 0 && topLeft3)) : (e3 < 0 || (e3 == 0 && topLeft3))))
+            if ((e1 > 0 || (e1 == 0 && topLeft1)) &&
+                (e2 > 0 || (e2 == 0 && topLeft2)) &&
+                (e3 > 0 || (e3 == 0 && topLeft3)))
             {
-                frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);
+                if(!renderState.depthTest)
+                {
+                    frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);                    
+                }else {
+                    //d3·e1 + d1·e2 + d2·e3. Divide by area to normalize the barycentric weights.
+                    const float_t depth = (d3 * static_cast<float_t>(e1) + d1 * static_cast<float_t>(e2) + d2 * static_cast<float_t>(e3)) / static_cast<float_t>(area);
+                    if (depth < frameBuffer.getDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y)))
+                    {
+                        frameBuffer.setDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y), depth);
+                        frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), color);
+                    }
+                }
             }
         }
     }

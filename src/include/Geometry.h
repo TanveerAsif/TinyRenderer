@@ -2,6 +2,22 @@
 #include <cmath>
 #include <cstdint>
 
+
+struct Vec2i
+{
+    int32_t x;
+    int32_t y;
+};
+
+struct Vec3i
+{
+    int32_t x;
+    int32_t y;
+    int32_t z;
+};
+
+
+
 struct Vec2f
 {
     std::float_t x;
@@ -51,11 +67,7 @@ struct Vec4f
     }
 };
 
-struct Vec2i
-{
-    int32_t x;
-    int32_t y;
-};
+
 
 struct Mat4f
 {

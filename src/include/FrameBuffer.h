@@ -18,14 +18,21 @@ struct Pixel
 class FrameBuffer
 {
     uint32_t mWidth, mHeight;
-    std::vector<Pixel> mImage;
+    std::vector<Pixel> mColorBuffer;
+    std::vector<std::float_t> mDepthBuffer;
+
+    uint32_t getIndex(uint32_t x, uint32_t y) const;
 
 public:
     FrameBuffer(uint32_t width, uint32_t height);
-    void clear(const Pixel& pixel);
-    void setPixel(uint32_t x, uint32_t y, const Pixel& pixel);
+    void clear(const Pixel& pixel, const std::float_t depth = 1.0F);
     
-    const std::vector<Pixel>& getImage() const;
+    void setPixel(uint32_t x, uint32_t y, const Pixel& pixel);
+    void setDepth(uint32_t x, uint32_t y, const std::float_t depth);
+    std::float_t getDepth(uint32_t x, uint32_t y) const;
+    
+    const std::vector<Pixel>& getColorBuffer() const;
+    const std::vector<std::float_t>& getDepthBuffer() const;
     uint32_t getWidth() const;
     uint32_t getHeight() const;
 };

@@ -4,11 +4,8 @@
 #include "Pipeline.h"
 #include <span>
     
-inline void drawMesh(FrameBuffer& frameBuffer, const Mesh& mesh, const Mat4f& mvp, std::span<const Pixel> facePalette)
+inline void drawMesh(FrameBuffer& frameBuffer, const Mesh& mesh, const Mat4f& mvp, std::span<const Pixel> facePalette, const RenderState& renderState)
 {
-    
-
-
     for (uint32_t t{0}; t < mesh.indices.size(); t += 3u) 
     {
         Vec4f v0 = mvp * Vec4f{mesh.vertices[mesh.indices[t]].position, 1.0f};
@@ -17,6 +14,6 @@ inline void drawMesh(FrameBuffer& frameBuffer, const Mesh& mesh, const Mat4f& mv
 
         const Pixel& color = facePalette[(t / 6u) % facePalette.size()];
 
-        drawTriangle(frameBuffer, v0, v1, v2, color);        
+        drawTriangle(frameBuffer, v0, v1, v2, color, renderState);        
     }
 }

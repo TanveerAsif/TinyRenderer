@@ -3,6 +3,7 @@
 #include "Geometry.h"
 #include "Clipping.h"
 #include "Rasterization.h"
+#include "RenderState.h"    
 
 
 // convert into NDC
@@ -16,12 +17,15 @@ inline Vec3f convertViewportSpace(const Vec3f& ndcVertex, uint32_t width, uint32
 {
     return Vec3f{(ndcVertex.x + 1.0f) * 0.5f * static_cast<std::float_t>(width),
                  (ndcVertex.y + 1.0f) * 0.5f * static_cast<std::float_t>(height),
-                 ndcVertex.z};
+                 0.5F * (ndcVertex.z + 1.0F)};      //bringing : -1 < z < 1 to 0.0 < z < 1.0
 }
 
 
 
-inline void drawTriangle(FrameBuffer& frameBuffer, const Vec4f& clipVertexV0, const Vec4f& clipVertexV1, const Vec4f& clipVertexV2, const Pixel& color)
+inline void drawTriangle(FrameBuffer& frameBuffer, 
+                        const Vec4f& clipVertexV0, const Vec4f& clipVertexV1, const Vec4f& clipVertexV2, 
+                        const Pixel& color,
+                        const RenderState& renderState)
 {
     ClipResult clipResult = clipNear(clipVertexV0, clipVertexV1, clipVertexV2);
     if(clipResult.count < 3)
@@ -38,19 +42,14 @@ inline void drawTriangle(FrameBuffer& frameBuffer, const Vec4f& clipVertexV0, co
         const Vec3f viewportVertex = convertViewportSpace(ndcVertex, frameBuffer.getWidth(), frameBuffer.getHeight());
         viewportVertices[idx] = viewportVertex;
     }
-    
-    
-    
-    const Vec2f p0{viewportVertices[0].x, viewportVertices[0].y};
-    const Vec2f p1{viewportVertices[1].x, viewportVertices[1].y};
-    const Vec2f p2{viewportVertices[2].x, viewportVertices[2].y};
+       
+ 
 
-    rasterizeTriangle(frameBuffer, p0, p1, p2, color);    
+    rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[1], viewportVertices[2], color, renderState);    
     
     if(clipResult.count == 4)
     {
-        const Vec2f p3{viewportVertices[3].x, viewportVertices[3].y};
-        rasterizeTriangle(frameBuffer, p0, p2, p3, color);
+        rasterizeTriangle(frameBuffer, viewportVertices[0], viewportVertices[2], viewportVertices[3], color, renderState);
     }
 }
 

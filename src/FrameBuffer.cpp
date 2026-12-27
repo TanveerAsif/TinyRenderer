@@ -3,7 +3,7 @@
 
 
 FrameBuffer::FrameBuffer(uint32_t width, uint32_t height)
-    : mWidth(width), mHeight(height), mImage(width * height)
+    : mWidth(width), mHeight(height), mColorBuffer(width * height), mDepthBuffer(width * height, 1.0F)
 {    
     
     Pixel clearColor{0u, 0u, 0u};
@@ -12,7 +12,7 @@ FrameBuffer::FrameBuffer(uint32_t width, uint32_t height)
             setPixel(c, r, clearColor);
         }
     }
-
+    
     std::println("Frame buffer created: {}x{} with background color ({}, {}, {})", width, height, clearColor.r, clearColor.g, clearColor.b);
 }
 
@@ -20,13 +20,19 @@ void FrameBuffer::setPixel(uint32_t x, uint32_t y, const Pixel& pixel)
 {
     if (x >= mWidth || y >= mHeight)
         return;
-    mImage[y * mWidth + x] = pixel;
+    mColorBuffer[getIndex(x, y)] = pixel;
 }
 
-const std::vector<Pixel>& FrameBuffer::getImage() const
+const std::vector<Pixel>& FrameBuffer::getColorBuffer() const
 {
-    return mImage;
+    return mColorBuffer;
 }
+
+const std::vector<float_t>& FrameBuffer::getDepthBuffer() const
+{
+    return mDepthBuffer;
+}
+
 
 uint32_t FrameBuffer::getWidth() const
 {
@@ -38,7 +44,27 @@ uint32_t FrameBuffer::getHeight() const
     return mHeight;
 }
 
-void FrameBuffer::clear(const Pixel& pixel)
+void FrameBuffer::clear(const Pixel& pixel, const float_t depth)
 {
-    std::fill(mImage.begin(), mImage.end(), pixel);
+    std::fill(mColorBuffer.begin(), mColorBuffer.end(), pixel);
+    std::fill(mDepthBuffer.begin(), mDepthBuffer.end(), depth);
 }
+
+void FrameBuffer::setDepth(uint32_t x, uint32_t y, const float_t depth)
+{
+    if (x >= mWidth || y >= mHeight)
+        return;        
+    mDepthBuffer[getIndex(x, y)] = depth;
+}
+
+float_t FrameBuffer::getDepth(uint32_t x, uint32_t y) const
+{
+    if (x >= mWidth || y >= mHeight)
+        return 1.0F;
+    return mDepthBuffer[getIndex(x, y)];
+}
+
+uint32_t FrameBuffer::getIndex(uint32_t x, uint32_t y) const
+{
+    return y * mWidth + x;
+}   

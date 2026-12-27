@@ -31,7 +31,6 @@ file(MAKE_DIRECTORY ${OUTPUT_DIR}/tests)
 # Code shared by the renderer and the tests
 add_library(TinyRendererCore STATIC
     src/FrameBuffer.cpp
-    src/PPMFile.cpp
 )
 target_include_directories(TinyRendererCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
 

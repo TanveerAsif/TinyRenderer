@@ -1,12 +1,16 @@
 #include "FrameBuffer.h"
 #include "PPMFile.h"
 #include "Rasterization.h"
+#include "RenderState.h"
+
 #include <cstdio>
 #include <format>
 #include <print>
 #include <string>
 #include <vector>
 
+
+const RenderState gNoCull{.cullBack = false, .depthTest = false};
 
 int gFailures = 0;
 
@@ -20,7 +24,7 @@ void check(bool ok, const char* name)
 int countPixels(const FrameBuffer& frameBuffer, const Pixel& color)
 {
     int count = 0;
-    for (const Pixel& p : frameBuffer.getImage())
+    for (const Pixel& p : frameBuffer.getColorBuffer())
     {
         if (p.r == color.r && p.g == color.g && p.b == color.b)
             ++count;
@@ -29,11 +33,11 @@ int countPixels(const FrameBuffer& frameBuffer, const Pixel& color)
 }
 
 // Draws one triangle into a fresh framebuffer and returns how many pixels it covered.
-int coveredPixels(uint32_t width, uint32_t height, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3)
+int coveredPixels(uint32_t width, uint32_t height, const Vec3f& v1, const Vec3f& v2, const Vec3f& v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
-    rasterizeTriangle(frameBuffer, v1, v2, v3, red);
+    rasterizeTriangle(frameBuffer, v1, v2, v3, red, gNoCull);
     return countPixels(frameBuffer, red);
 }
 
@@ -57,7 +61,7 @@ void testFrameBuffer()
     frameBuffer.setPixel(3, 2, blue);    // top-right
 
     // Memory layout: index = y * width + x
-    const auto& image = frameBuffer.getImage();
+    const auto& image = frameBuffer.getColorBuffer();
     check(image[0].r == 255, "framebuffer: (0,0) is index 0");
     check(image[2 * 4 + 3].b == 255, "framebuffer: (3,2) is index 2*4+3 = 11");
 
@@ -68,9 +72,8 @@ void testFrameBuffer()
     check(countPixels(frameBuffer, marker) == 0, "framebuffer: out-of-range setPixel is ignored");
 
     // Write the file and read the raw bytes back
-    PPMFile ppmFile;
     const char* path = OUTPUT_DIR"/tests/framebuffer.ppm";
-    check(ppmFile.write(path, frameBuffer), "ppm: write succeeds");
+    check(write(path, frameBuffer), "ppm: write succeeds");
 
     std::vector<unsigned char> data(1024);
     std::size_t size = 0;
@@ -97,33 +100,33 @@ void testFrameBuffer()
 void testRasterizer()
 {
     // Figure 6 from the Milestone 1 doc
-    check(coveredPixels(12, 9, {1.5F, 0.8F}, {10.8F, 3.4F}, {3.6F, 8.4F}) == 33,
+    check(coveredPixels(12, 9, {1.5F, 0.8F, 0.0F}, {10.8F, 3.4F, 0.0F}, {3.6F, 8.4F, 0.0F}) == 33,
           "raster: Figure 6 covers 33 pixels");
-    check(coveredPixels(12, 9, {1.5F, 0.8F}, {3.6F, 8.4F}, {10.8F, 3.4F}) == 33,
+    check(coveredPixels(12, 9, {1.5F, 0.8F, 0.0F}, {3.6F, 8.4F, 0.0F}, {10.8F, 3.4F, 0.0F}) == 33,
           "raster: reversed winding covers the same 33 pixels");
 
     // Sampling at the pixel centre (x + 0.5, y + 0.5)
     // Part A: the centres of pixels (2,1) and (1,2) lie exactly on the long edge (E == 0),
     // and `E >= 0` includes them -> 3 pixels.
     // Part B: the top-left rule excludes them (right edge) -> 1 pixel.
-    check(coveredPixels(4, 4, {1.4F, 1.4F}, {2.6F, 1.4F}, {1.4F, 2.6F}) == 1,
+    check(coveredPixels(4, 4, {1.4F, 1.4F, 0.0F}, {2.6F, 1.4F, 0.0F}, {1.4F, 2.6F, 0.0F}) == 1,
           "raster: tiny triangle around a pixel centre covers 1 pixel");
-    check(coveredPixels(300, 200, {0.0F, 0.0F}, {0.0F, 100.0F}, {200.0F, 0.0F}) == 10000,
+    check(coveredPixels(300, 200, {0.0F, 0.0F, 0.0F}, {0.0F, 100.0F, 0.0F}, {200.0F, 0.0F, 0.0F}) == 10000,
           "raster: 200x100 right triangle covers exactly its area (10000)");
 
     // Special cases
-    check(coveredPixels(300, 200, {10.0F, 10.0F}, {50.0F, 50.0F}, {90.0F, 90.0F}) == 0,
+    check(coveredPixels(300, 200, {10.0F, 10.0F, 0.0F}, {50.0F, 50.0F, 0.0F}, {90.0F, 90.0F, 0.0F}) == 0,
           "raster: degenerate (collinear) triangle draws nothing");
-    check(coveredPixels(300, 200, {-500.0F, -500.0F}, {-400.0F, -500.0F}, {-450.0F, -400.0F}) == 0,
+    check(coveredPixels(300, 200, {-500.0F, -500.0F, 0.0F}, {-400.0F, -500.0F, 0.0F}, {-450.0F, -400.0F, 0.0F}) == 0,
           "raster: fully off-screen triangle draws nothing");
-    check(coveredPixels(300, 200, {-50.0F, 50.0F}, {100.0F, -30.0F}, {150.0F, 150.0F}) > 0,
+    check(coveredPixels(300, 200, {-50.0F, 50.0F, 0.0F}, {100.0F, -30.0F, 0.0F}, {150.0F, 150.0F, 0.0F}) > 0,
           "raster: partly off-screen triangle draws its visible part");
 
     // Two triangles sharing the diagonal must fill the screen with no gaps
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(300, 200);
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {300.0F, 0.0F}, {0.0F, 200.0F}, red);
-    rasterizeTriangle(frameBuffer, {300.0F, 0.0F}, {300.0F, 200.0F}, {0.0F, 200.0F}, red);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {300.0F, 0.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, red, gNoCull);
+    rasterizeTriangle(frameBuffer, {300.0F, 0.0F, 0.0F}, {300.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, red, gNoCull);
     check(countPixels(frameBuffer, red) == 300 * 200,
           "raster: two triangles sharing an edge leave no gaps");
 }
@@ -135,14 +138,14 @@ void testRasterizer()
 // ---------------------------------------------------------------------------
 
 // Which pixels one triangle covers (true = covered), drawn into its own framebuffer.
-std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2f& v1, const Vec2f& v2, const Vec2f& v3)
+std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec3f& v1, const Vec3f& v2, const Vec3f& v3)
 {
     const Pixel red{255, 0, 0};
     FrameBuffer frameBuffer(width, height);
-    rasterizeTriangle(frameBuffer, v1, v2, v3, red);
+    rasterizeTriangle(frameBuffer, v1, v2, v3, red, gNoCull);
 
     std::vector<bool> covered;
-    for (const Pixel& p : frameBuffer.getImage())
+    for (const Pixel& p : frameBuffer.getColorBuffer())
         covered.push_back(p.r == red.r && p.g == red.g && p.b == red.b);
     return covered;
 }
@@ -152,8 +155,8 @@ std::vector<bool> coverage(uint32_t width, uint32_t height, const Vec2f& v1, con
 //   - triangle B covers exactly expectedB pixels
 //   - no pixel is covered by both (no double drawing on the shared edge)
 void checkSharedEdge(const char* name, uint32_t width, uint32_t height,
-                     const Vec2f& a1, const Vec2f& a2, const Vec2f& a3,
-                     const Vec2f& b1, const Vec2f& b2, const Vec2f& b3,
+                     const Vec3f& a1, const Vec3f& a2, const Vec3f& a3,
+                     const Vec3f& b1, const Vec3f& b2, const Vec3f& b3,
                      int expectedA, int expectedB)
 {
     const std::vector<bool> a = coverage(width, height, a1, a2, a3);
@@ -178,28 +181,28 @@ void testFillRule()
     // 1. Square split along its diagonal. The diagonal is a LEFT edge of A (lower-right)
     //    and a right edge of B (upper-left), so A gets the 8 diagonal pixels.
     checkSharedEdge("fill rule, diagonal", 8, 8,
-                    {0.0F, 0.0F}, {8.0F, 0.0F}, {8.0F, 8.0F},     // A: lower-right
-                    {0.0F, 0.0F}, {8.0F, 8.0F}, {0.0F, 8.0F},     // B: upper-left
+                    {0.0F, 0.0F, 0.0F}, {8.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F},     // A: lower-right
+                    {0.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F}, {0.0F, 8.0F, 0.0F},     // B: upper-left
                     36, 28);
 
     // 2. Shared VERTICAL edge at x = 4.5 (through the centres of column 4).
     //    It is a LEFT edge of the right triangle, so the right triangle gets column 4.
     checkSharedEdge("fill rule, vertical edge", 9, 9,
-                    {4.5F, 0.0F}, {4.5F, 8.0F}, {0.0F, 4.0F},     // A: left of the edge
-                    {4.5F, 0.0F}, {9.0F, 4.0F}, {4.5F, 8.0F},     // B: right of the edge
+                    {4.5F, 0.0F, 0.0F}, {4.5F, 8.0F, 0.0F}, {0.0F, 4.0F, 0.0F},     // A: left of the edge
+                    {4.5F, 0.0F, 0.0F}, {9.0F, 4.0F, 0.0F}, {4.5F, 8.0F, 0.0F},     // B: right of the edge
                     12, 20);
 
     // 3. Shared HORIZONTAL edge at y = 4.5 (through the centres of row 4).
     //    It is a TOP edge of the lower triangle, so the lower triangle gets row 4.
     checkSharedEdge("fill rule, horizontal edge", 9, 9,
-                    {0.0F, 4.5F}, {8.0F, 4.5F}, {4.0F, 9.0F},     // A: above the edge
-                    {0.0F, 4.5F}, {4.0F, 0.0F}, {8.0F, 4.5F},     // B: below the edge
+                    {0.0F, 4.5F, 0.0F}, {8.0F, 4.5F, 0.0F}, {4.0F, 9.0F, 0.0F},     // A: above the edge
+                    {0.0F, 4.5F, 0.0F}, {4.0F, 0.0F, 0.0F}, {8.0F, 4.5F, 0.0F},     // B: below the edge
                     12, 20);
 
     // 4. Same diagonal square, but both triangles given CLOCKWISE: the result must not change.
     checkSharedEdge("fill rule, diagonal (clockwise input)", 8, 8,
-                    {0.0F, 0.0F}, {8.0F, 8.0F}, {8.0F, 0.0F},
-                    {0.0F, 0.0F}, {0.0F, 8.0F}, {8.0F, 8.0F},
+                    {0.0F, 0.0F, 0.0F}, {8.0F, 8.0F, 0.0F}, {8.0F, 0.0F, 0.0F},
+                    {0.0F, 0.0F, 0.0F}, {0.0F, 8.0F, 0.0F}, {8.0F, 8.0F, 0.0F},
                     36, 28);
 }
 
@@ -207,13 +210,13 @@ void testFillRule()
 void testSharedEdgeOrder()
 {
     FrameBuffer frameBuffer(200, 200);
-    PPMFile ppmFile;
+    
 
     //dark grey background
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
-    ppmFile.write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0, 0u, 255u}, gNoCull);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, {0, 255u, 0u}, gNoCull);
+    write(OUTPUT_DIR"/tests/shared_edge_AB.ppm", frameBuffer);
 
     // The diagonal belongs to A (blue) by the top-left rule, whatever the draw order
     check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge AB: blue triangle pixel count");
@@ -223,9 +226,9 @@ void testSharedEdgeOrder()
 
 
     frameBuffer.clear(Pixel{30u, 30u, 30u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 200.0F}, {0.0F, 200.0F}, {0, 255u, 0u});
-    rasterizeTriangle(frameBuffer, {0.0F, 0.0F}, {200.0F, 0.0F}, {200.0F, 200.0F}, {0, 0u, 255u});    
-    ppmFile.write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0.0F, 200.0F, 0.0F}, {0, 255u, 0u}, gNoCull);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.0F}, {200.0F, 0.0F, 0.0F}, {200.0F, 200.0F, 0.0F}, {0, 0u, 255u}, gNoCull);    
+    write(OUTPUT_DIR"/tests/shared_edge_BA.ppm", frameBuffer);
 
     
     check(countPixels(frameBuffer, {0u, 0u, 255u}) == 20'100, "shared edge: blue triangle pixel count");
@@ -239,8 +242,6 @@ void testSharedEdgeOrder()
 void testGradient()
 {
     FrameBuffer frameBuffer(300, 200);
-    PPMFile ppmFile;
-    
     // Fills the framebuffer with the gradient (does not test anything itself)
     auto fillGradient = [](FrameBuffer& frameBuffer)
     {
@@ -273,15 +274,150 @@ void testGradient()
     };
 
     fillGradient(frameBuffer);
-    check(ppmFile.write(OUTPUT_DIR"/tests/gradientTest.ppm", frameBuffer), "gradient: image written");
+    check(write(OUTPUT_DIR"/tests/gradientTest.ppm", frameBuffer), "gradient: image written");
 
     // The real tests: each corner must have the expected colour
-    const auto& image = frameBuffer.getImage();
+    const auto& image = frameBuffer.getColorBuffer();
     check(image[0] == Pixel{0u, 0u, 0u}, "gradient: (0,0) is black");
     check(image[299] == Pixel{255u, 0u, 0u}, "gradient: (299,0) is red");
     check(image[199 * 300] == Pixel{0u, 255u, 0u}, "gradient: (0,199) is green");
     check(image[199 * 300 + 299] == Pixel{255u, 255u, 0u},
           "gradient: (299,199) is yellow");
+}
+
+// Winding must not change WHICH pixels a triangle covers, only whether it is culled.
+// The triangles have pixel centres exactly on their edges, so the top-left rule decides
+// those pixels: a clockwise triangle must get the same fill-rule result as its CCW twin.
+void testWinding()
+{
+    const Pixel red{255, 0, 0};
+    const RenderState cullBack{.cullBack = true, .depthTest = false};
+    const RenderState noCull{.cullBack = false, .depthTest = false};
+
+    auto draw = [&](const Vec3f& a, const Vec3f& b, const Vec3f& c, const RenderState& state)
+    {
+        FrameBuffer frameBuffer(16, 16);
+        rasterizeTriangle(frameBuffer, a, b, c, red, state);
+        return frameBuffer;
+    };
+    auto sameImage = [](const FrameBuffer& x, const FrameBuffer& y)
+    {
+        const auto& p = x.getColorBuffer();
+        const auto& q = y.getColorBuffer();
+        for (std::size_t i = 0; i < p.size(); ++i)
+        {
+            if (p[i].r != q[i].r || p[i].g != q[i].g || p[i].b != q[i].b)
+                return false;
+        }
+        return true;
+    };
+
+    // Counter-clockwise triangles (y up); swapping the last two corners makes them clockwise.
+    const Vec3f triangles[][3] = {
+        {{1.5F, 1.5F, 0.0F}, {9.5F, 1.5F, 0.0F}, {1.5F, 9.5F, 0.0F}},     // right angle, pixel centres on all 3 edges
+        {{2.5F, 2.5F, 0.0F}, {10.5F, 6.5F, 0.0F}, {4.5F, 12.5F, 0.0F}},   // no horizontal or vertical edge
+        {{0.5F, 8.5F, 0.0F}, {8.5F, 0.5F, 0.0F}, {12.5F, 12.5F, 0.0F}},   // long diagonal edge
+    };
+
+    for (std::size_t i = 0; i < std::size(triangles); ++i)
+    {
+        const Vec3f& a = triangles[i][0];
+        const Vec3f& b = triangles[i][1];
+        const Vec3f& c = triangles[i][2];
+
+        const FrameBuffer ccw = draw(a, b, c, noCull);
+        const FrameBuffer cw  = draw(a, c, b, noCull);
+        check(countPixels(ccw, red) > 0,
+              std::format("winding {}: CCW triangle draws pixels", i).c_str());
+        check(sameImage(ccw, cw),
+              std::format("winding {}: CW and CCW cover the same pixels (culling off)", i).c_str());
+
+        check(sameImage(draw(a, b, c, cullBack), ccw),
+              std::format("winding {}: culling on, CCW (front) still drawn", i).c_str());
+        check(countPixels(draw(a, c, b, cullBack), red) == 0,
+              std::format("winding {}: culling on, CW (back) draws nothing", i).c_str());
+    }
+}
+
+// Depth: interpolation (which weight belongs to which vertex), the depth test, and clearing.
+void testDepth()
+{
+    const Pixel red{255, 0, 0};
+    const Pixel blue{0, 0, 255};
+    const Pixel grey{40, 40, 40};
+    const RenderState depthOn{.cullBack = false, .depthTest = true};
+    const RenderState depthOff{.cullBack = false, .depthTest = false};
+    auto near = [](float a, float b) { return std::fabs(a - b) < 0.02F; };
+
+    // 1. Interpolation: each corner has its own depth, the pixel next to a corner must be close to it.
+    //    Catches weights paired with the wrong vertex (e1 = edge(v1, v2) belongs to v3).
+    {
+        FrameBuffer frameBuffer(100, 100);
+        rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.1F}, {100.0F, 0.0F, 0.5F}, {0.0F, 100.0F, 0.9F}, red, depthOn);
+        check(near(frameBuffer.getDepth(0, 0), 0.1F),  "depth: pixel at v1 has v1's depth (0.1)");
+        check(near(frameBuffer.getDepth(98, 0), 0.5F), "depth: pixel at v2 has v2's depth (0.5)");
+        check(near(frameBuffer.getDepth(0, 98), 0.9F), "depth: pixel at v3 has v3's depth (0.9)");
+        // Centroid of the triangle: average of the three depths
+        check(near(frameBuffer.getDepth(33, 33), 0.5F), "depth: centroid has the average depth (0.5)");
+
+        // Same triangle given clockwise (culling off): the vertex swap must carry the depths along.
+        FrameBuffer clockwise(100, 100);
+        rasterizeTriangle(clockwise, {0.0F, 0.0F, 0.1F}, {0.0F, 100.0F, 0.9F}, {100.0F, 0.0F, 0.5F}, red, depthOn);
+        check(clockwise.getDepthBuffer() == frameBuffer.getDepthBuffer(),
+              "depth: clockwise input gives the same depth buffer (depths swapped with vertices)");
+    }
+
+    // Two overlapping triangles: a big near one (depth 0.2) and a big far one (depth 0.8).
+    const Vec3f n1{0.0F, 0.0F, 0.2F}, n2{20.0F, 0.0F, 0.2F}, n3{0.0F, 20.0F, 0.2F};
+    const Vec3f f1{0.0F, 0.0F, 0.8F}, f2{20.0F, 0.0F, 0.8F}, f3{0.0F, 20.0F, 0.8F};
+    auto drawPair = [&](bool nearFirst, const RenderState& state)
+    {
+        FrameBuffer frameBuffer(20, 20);
+        frameBuffer.clear(grey);
+        if (nearFirst)
+        {
+            rasterizeTriangle(frameBuffer, n1, n2, n3, red, state);
+            rasterizeTriangle(frameBuffer, f1, f2, f3, blue, state);
+        }
+        else
+        {
+            rasterizeTriangle(frameBuffer, f1, f2, f3, blue, state);
+            rasterizeTriangle(frameBuffer, n1, n2, n3, red, state);
+        }
+        return frameBuffer;
+    };
+
+    // 2. Depth test on: the near triangle wins in both draw orders.
+    const FrameBuffer nearFirst = drawPair(true, depthOn);
+    const FrameBuffer farFirst = drawPair(false, depthOn);
+    check(countPixels(nearFirst, red) > 0 && countPixels(nearFirst, blue) == 0,
+          "depth on: near triangle hides the far one (near drawn first)");
+    check(nearFirst.getColorBuffer() == farFirst.getColorBuffer(),
+          "depth on: same image in both draw orders");
+
+    // 3. Depth test off: the last triangle drawn wins (the Milestone 3 behaviour).
+    const FrameBuffer offNearFirst = drawPair(true, depthOff);
+    check(countPixels(offNearFirst, blue) > 0 && countPixels(offNearFirst, red) == 0,
+          "depth off: last drawn wins (far drawn last covers near)");
+
+    // 4. Equal depth with GL_LESS: the first triangle keeps the pixel.
+    {
+        FrameBuffer frameBuffer(20, 20);
+        rasterizeTriangle(frameBuffer, n1, n2, n3, red, depthOn);
+        rasterizeTriangle(frameBuffer, n1, n2, n3, blue, depthOn);
+        check(countPixels(frameBuffer, red) > 0 && countPixels(frameBuffer, blue) == 0,
+              "depth: equal depth keeps the first triangle (less, not less-or-equal)");
+    }
+
+    // 5. clear() resets depth to 1.0, so a new frame is not tested against the old one.
+    {
+        FrameBuffer frameBuffer(20, 20);
+        rasterizeTriangle(frameBuffer, n1, n2, n3, red, depthOn);
+        frameBuffer.clear(grey);
+        rasterizeTriangle(frameBuffer, f1, f2, f3, blue, depthOn);
+        check(countPixels(frameBuffer, blue) > 0 && countPixels(frameBuffer, red) == 0,
+              "depth: clear() resets depth, far triangle draws in the new frame");
+    }
 }
 
 int main()
@@ -292,6 +428,8 @@ int main()
     testFillRule();
     testGradient();
     testSharedEdgeOrder();
+    testWinding();
+    testDepth();
 
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;
