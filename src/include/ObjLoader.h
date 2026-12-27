@@ -5,14 +5,37 @@
 #include <charconv>
 #include <cstdint>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
-// Reads positions ("v") and faces ("f") from an OBJ file. Everything else is skipped.
-// Faces with more than 3 corners are split into triangles.
+namespace detail
+{
+// Parses one OBJ index ("5"), checks 1 <= index <= count, returns it 0-based.
+inline std::optional<uint32_t> parseObjIndex(const std::string& text, std::size_t count)
+{
+    uint32_t index = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), index);
+    if (error != std::errc{} || end != text.data() + text.size() || index < 1 || index > count)
+    {
+        return std::nullopt;
+    }
+    return index - 1;   // OBJ counts from 1
+}
+} // namespace detail
+
+// Reads positions ("v"), texture coordinates ("vt") and faces ("f") from an OBJ file.
+// Everything else (normals, groups, materials, ...) is skipped.
+//
+// OBJ indexes positions and UVs separately ("f 5/1 6/2 ..."), but a GPU index buffer has ONE
+// index per vertex. So every unique (position, uv) pair becomes one Vertex in mesh.vertices.
+// The cube: 8 positions, each used by 3 faces -> 20 unique (position, uv) pairs = 20 vertices.
+//
+// Faces with more than 3 corners are split into a fan of triangles (corner order kept).
 // Returns nullopt if the file is missing or malformed.
 inline std::optional<Mesh> loadObj(const std::string& path)
 {
@@ -21,6 +44,11 @@ inline std::optional<Mesh> loadObj(const std::string& path)
     {
         return std::nullopt;
     }
+
+    std::vector<Vec3f> positions;
+    std::vector<Vec2f> uvs;
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> vertexOf;   // (position, uv) -> vertex index
+    constexpr uint32_t kNoUv = UINT32_MAX;
 
     Mesh mesh;
     std::string line;
@@ -32,29 +60,67 @@ inline std::optional<Mesh> loadObj(const std::string& path)
 
         if (prefix == "v")
         {
-            Vertex vertex;
-            if (!(stream >> vertex.position.x >> vertex.position.y >> vertex.position.z))
+            Vec3f p{};
+            if (!(stream >> p.x >> p.y >> p.z))
             {
                 return std::nullopt;
             }
-            mesh.vertices.push_back(vertex);
+            positions.push_back(p);
         }
-
+        else if (prefix == "vt")
+        {
+            Vec2f uv{};
+            if (!(stream >> uv.x >> uv.y))
+            {
+                return std::nullopt;
+            }
+            uvs.push_back(uv);
+        }
         else if (prefix == "f")
         {
-            // Each corner is "v", "v/vt", "v//vn" or "v/vt/vn": keep only v (before the first '/').
+            // Each corner is "v", "v/vt", "v//vn" or "v/vt/vn".
             std::vector<uint32_t> corners;
             std::string word;
             while (stream >> word)
             {
-                const std::string head = word.substr(0, word.find('/'));
-                uint32_t index = 0;
-                const auto [end, error] = std::from_chars(head.data(), head.data() + head.size(), index);
-                if (error != std::errc{} || index < 1 || index > mesh.vertices.size())
+                const std::size_t slash1 = word.find('/');
+                const auto position = detail::parseObjIndex(word.substr(0, slash1), positions.size());
+                if (!position)
                 {
-                    return std::nullopt;   // not a number, or outside the v lines read so far
+                    return std::nullopt;
                 }
-                corners.push_back(index - 1);   // OBJ counts from 1
+
+                uint32_t uvIndex = kNoUv;
+                if (slash1 != std::string::npos)
+                {
+                    const std::size_t slash2 = word.find('/', slash1 + 1);
+                    const std::string uvText = word.substr(slash1 + 1, slash2 - slash1 - 1);
+                    if (!uvText.empty())   // "v//vn" has no uv
+                    {
+                        const auto uv = detail::parseObjIndex(uvText, uvs.size());
+                        if (!uv)
+                        {
+                            return std::nullopt;
+                        }
+                        uvIndex = *uv;
+                    }
+                }
+
+                // Reuse the vertex if this (position, uv) pair was seen before.
+                const auto key = std::make_pair(*position, uvIndex);
+                auto it = vertexOf.find(key);
+                if (it == vertexOf.end())
+                {
+                    Vertex vertex{};
+                    vertex.position = positions[*position];
+                    if (uvIndex != kNoUv)
+                    {
+                        vertex.uv = uvs[uvIndex];
+                    }
+                    mesh.vertices.push_back(vertex);
+                    it = vertexOf.emplace(key, static_cast<uint32_t>(mesh.vertices.size() - 1)).first;
+                }
+                corners.push_back(it->second);
             }
             if (corners.size() < 3)
             {

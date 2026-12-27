@@ -5,7 +5,8 @@
 
 struct Vertex
 {
-    Vec3f position;
+    Vec3f position{};
+    Vec2f uv{};
 };
 
 struct Mesh
