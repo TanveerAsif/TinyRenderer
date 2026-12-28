@@ -53,11 +53,19 @@ int main()
     }};
 
     const RenderState renderState{.cullBack = true, .depthTest = true, 
-        .sampler = SamplerState{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::Bilinear}
+        .sampler = SamplerState{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::BilinearMipNearest}
     };
 
     const Texture texture = makeCheckerboard(64, 64, 8, Pixel{255u, 255u, 255u}, Pixel{0u, 0u, 255u});
-    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, renderState, &texture);    
+    Mipmap mipmap(texture);
+    // for(uint32_t level = 0; level < mipmap.getLevelCount(); ++level)
+    // {
+    //     const Texture& mipLevel = mipmap.getLevel(level);
+    //     const std::string filename = std::string(OUTPUT_DIR"/mipmap_") + std::to_string(level) + ".ppm";
+
+    //     write(filename.c_str(), mipLevel.getWidth(), mipLevel.getHeight(), mipLevel.getImage());
+    // }
+    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, renderState, &mipmap);    
     
     
     // writing to PPM files
@@ -76,19 +84,10 @@ int main()
     Mat4f quadModel = Mat4f::translate(Vec3f{0.0f, -1.0f, -5.25f}) * Mat4f::scale(Vec3f{4.0f, 1.0f, 4.0f});
     Mat4f quadMvp = projection * view * quadModel;
 
-    drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, &texture);
+    drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, &mipmap);
     //write(OUTPUT_DIR"/quad.ppm", width, height, frameBuffer.getColorBuffer());
     write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());
 
-
-    Mipmap mipmap(texture);
-    for(uint32_t level = 0; level < mipmap.getLevelCount(); ++level)
-    {
-        const Texture& mipLevel = mipmap.getLevel(level);
-        const std::string filename = std::string(OUTPUT_DIR"/mipmap_") + std::to_string(level) + ".ppm";
-
-        write(filename.c_str(), mipLevel.getWidth(), mipLevel.getHeight(), mipLevel.getImage());
-    }
 
     return 0;
 }

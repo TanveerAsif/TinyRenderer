@@ -5,7 +5,7 @@
 #include "RenderState.h"
 #include "Texture.h"
 #include "Sampler.h"
-
+#include "Mipmap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -91,7 +91,7 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                             RasterVertex viewportVertexV1, RasterVertex viewportVertexV2, RasterVertex viewportVertexV3, 
                             const Pixel& color,
                             const RenderState& renderState,
-                            const Texture* texture = nullptr)
+                            const Mipmap* mipmap = nullptr)
 {
     // each pixel is dividied into 256x256 grid, 
     Vec2i v1s = snap({viewportVertexV1.position.x, viewportVertexV1.position.y});
@@ -124,6 +124,14 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
     bool topLeft2 = isTopLeft(v2s, v3s);
     bool topLeft3 = isTopLeft(v3s, v1s);
 
+    // Edge function increments for moving one pixel (256 subpixels) in x or y.
+    const int64_t e1Dx = edgeFunction(v1s, v2s, {256, 0}) - edgeFunction(v1s, v2s, {0, 0});
+    const int64_t e2Dx = edgeFunction(v2s, v3s, {256, 0}) - edgeFunction(v2s, v3s, {0, 0});
+    const int64_t e3Dx = edgeFunction(v3s, v1s, {256, 0}) - edgeFunction(v3s, v1s, {0, 0});
+    const int64_t e1Dy = edgeFunction(v1s, v2s, {0, 256}) - edgeFunction(v1s, v2s, {0, 0});
+    const int64_t e2Dy = edgeFunction(v2s, v3s, {0, 256}) - edgeFunction(v2s, v3s, {0, 0});
+    const int64_t e3Dy = edgeFunction(v3s, v1s, {0, 256}) - edgeFunction(v3s, v1s, {0, 0});
+
 
     const std::int32_t minX = std::min({v1s.x>>8, v2s.x>>8, v3s.x>>8});
     const std::int32_t maxX = std::max({v1s.x>>8, v2s.x>>8, v3s.x>>8});
@@ -139,6 +147,19 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
     {
         return (w1 * static_cast<float_t>(e1) + w2 * static_cast<float_t>(e2) + w3 * static_cast<float_t>(e3)) * invArea;
     };
+
+
+    // Estimate the UV footprint from neighbouring pixel centres for mip level selection.
+    // u = (u/w) / (1/w)
+    // du/dx = (d(u/w)/dx - u * d(1/w)/dx) / (1/w)
+    // du/dy = (d(u/w)/dy - u * d(1/w)/dy) / (1/w)
+    // dv/dx and dv/dy follow the same formula.
+    const float_t dInvWDx = interpolate(viewportVertexV3.invW, viewportVertexV1.invW, viewportVertexV2.invW, e1Dx, e2Dx, e3Dx);
+    const float_t dUuvOverWDx = interpolate(viewportVertexV3.uvOverW.x, viewportVertexV1.uvOverW.x, viewportVertexV2.uvOverW.x, e1Dx, e2Dx, e3Dx);
+    const float_t dVuvOverWDx = interpolate(viewportVertexV3.uvOverW.y, viewportVertexV1.uvOverW.y, viewportVertexV2.uvOverW.y, e1Dx, e2Dx, e3Dx);
+    const float_t dInvWDy = interpolate(viewportVertexV3.invW, viewportVertexV1.invW, viewportVertexV2.invW, e1Dy, e2Dy, e3Dy);
+    const float_t dUuvOverWDy = interpolate(viewportVertexV3.uvOverW.x, viewportVertexV1.uvOverW.x, viewportVertexV2.uvOverW.x, e1Dy, e2Dy, e3Dy);
+    const float_t dVuvOverWDy = interpolate(viewportVertexV3.uvOverW.y, viewportVertexV1.uvOverW.y, viewportVertexV2.uvOverW.y, e1Dy, e2Dy, e3Dy);
 
     for (int32_t y = yMin; y <= yMax; ++y)
     {
@@ -166,24 +187,26 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                 }
 
                 Pixel pixelColor = color;
-                if (texture != nullptr)
+                if (mipmap != nullptr)
                 {
+                    // Perspective-correct UV interpolation at the pixel centre.
                     const float_t weightInvW = interpolate(viewportVertexV3.invW, viewportVertexV1.invW, viewportVertexV2.invW, e1, e2, e3);
                     const float_t weightUuvOverW = interpolate(viewportVertexV3.uvOverW.x, viewportVertexV1.uvOverW.x, viewportVertexV2.uvOverW.x, e1, e2, e3);
                     const float_t weightVuvOverW = interpolate(viewportVertexV3.uvOverW.y, viewportVertexV1.uvOverW.y, viewportVertexV2.uvOverW.y, e1, e2, e3);
                     
                     const float_t u = weightUuvOverW / weightInvW;
                     const float_t v = weightVuvOverW / weightInvW;
-                    switch (renderState.sampler.filter)
-                    {
-                        case FilterMode::Bilinear:
-                            pixelColor = sampleBilinear(*texture, renderState.sampler, u, v);
-                            break;
-                        case FilterMode::Nearest:
-                        default:
-                            pixelColor = sampleNearest(*texture, renderState.sampler, u, v);
-                            break;
-                    }
+
+                    
+                    // compute UV derivatives(Quotient rule)
+                    const float_t duDx = (dUuvOverWDx - u * dInvWDx) / weightInvW;
+                    const float_t dvDx = (dVuvOverWDx - v * dInvWDx) / weightInvW;
+                    const float_t duDy = (dUuvOverWDy - u * dInvWDy) / weightInvW;
+                    const float_t dvDy = (dVuvOverWDy - v * dInvWDy) / weightInvW;
+
+                    const Derivatives derivatives{duDx, dvDx, duDy, dvDy};
+                    
+                    pixelColor = sampleMipmap(*mipmap, renderState.sampler, u, v, derivatives);
                 }
 
                 if(renderState.depthTest)

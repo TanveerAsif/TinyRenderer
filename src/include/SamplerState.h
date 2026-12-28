@@ -11,6 +11,7 @@ enum class FilterMode
 {
     Nearest,
     Bilinear,
+    BilinearMipNearest,
     Trilinear
 };
 

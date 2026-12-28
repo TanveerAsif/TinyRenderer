@@ -4,11 +4,19 @@
 #include "RenderState.h"
 #include "Texture.h"
 #include "Sampler.h"
+#include "Mipmap.h"
+#include "ObjLoader.h"
+#include "Renderer.h"
 
 #include <cstdio>
+#include <array>
 #include <format>
+#include <numbers>
+#include <optional>
 #include <print>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -489,6 +497,159 @@ void testSampler()
     }
 }
 
+// Milestone 6 Part A: mip chain (box filter, truncating average)
+void testMipmap()
+{
+    const Mipmap checker(makeCheckerboard(64, 64, 8, Pixel{255u, 255u, 255u}, Pixel{0u, 0u, 255u}));
+    check(checker.getLevelCount() == 7, "mipmap: 64x64 has 7 levels");
+    check(checker.getLevel(6).getWidth() == 1 && checker.getLevel(6).getHeight() == 1, "mipmap: last level is 1x1");
+    check(checker.getLevel(3).getTexel(0, 0) == Pixel{255u, 255u, 255u} &&
+          checker.getLevel(3).getTexel(1, 0) == Pixel{0u, 0u, 255u}, "mipmap: level 3 still has 1-texel cells");
+    check(checker.getLevel(4).getTexel(0, 0) == Pixel{127u, 127u, 255u} &&
+          checker.getLevel(4).getTexel(3, 3) == Pixel{127u, 127u, 255u}, "mipmap: level 4 is flat (127,127,255)");
+    check(checker.getLevel(6).getTexel(0, 0) == Pixel{127u, 127u, 255u}, "mipmap: level 6 is (127,127,255)");
+
+    // Hand-made 4x4 (rows from y = 0): every 2x2 block averages to one texel of level 1
+    const uint8_t values[4][4] = {{0, 0, 255, 255}, {0, 255, 255, 255}, {255, 255, 0, 0}, {255, 255, 0, 0}};
+    Texture small(4, 4);
+    for (uint32_t y = 0; y < 4; ++y)
+        for (uint32_t x = 0; x < 4; ++x)
+            small.setTexel(x, y, Pixel{values[y][x], values[y][x], values[y][x]});
+    const Mipmap chain(small);
+    check(chain.getLevel(1).getTexel(0, 0).r == 63, "mipmap: 4x4 block (0,0) = (0+0+0+255)/4 = 63");
+    check(chain.getLevel(1).getTexel(1, 0).r == 255, "mipmap: 4x4 block (1,0) = 255");
+    check(chain.getLevel(1).getTexel(0, 1).r == 255, "mipmap: 4x4 block (0,1) = 255");
+    check(chain.getLevel(1).getTexel(1, 1).r == 0, "mipmap: 4x4 block (1,1) = 0");
+    check(chain.getLevel(2).getTexel(0, 0).r == 143, "mipmap: 4x4 level 2 = (63+255+255+0)/4 = 143");
+
+    bool threw = false;
+    try { (void)checker.getLevel(7); } catch (const std::out_of_range&) { threw = true; }
+    check(threw, "mipmap: getLevel(7) of 7 levels throws");
+    threw = false;
+    try { const Mipmap tooBig(Texture(32768, 1)); } catch (const std::length_error&) { threw = true; }
+    check(threw, "mipmap: 32768 wide (16 levels) is rejected");
+}
+
+// Milestone 6 Part B: level of detail from UV derivatives (64 x 64 texture)
+void testLod()
+{
+    const Mipmap mipmap(Texture(64, 64));
+    // Screen-aligned square of S pixels showing UV 0..1: du/dx = dv/dy = 1/S
+    for (const auto& [size, expected] : {std::pair{16.0F, 2.0F}, {32.0F, 1.0F}, {64.0F, 0.0F}, {128.0F, -1.0F}})
+    {
+        const float_t step = 1.0F / size;
+        check(computeLod(mipmap, Derivatives{step, 0.0F, 0.0F, step}) == expected,
+              std::format("lod: {}x{} square = {}", size, size, expected).c_str());
+    }
+    // rho uses the LONGER footprint side: 2 texels across, 8 texels up -> log2(8) = 3
+    check(computeLod(mipmap, Derivatives{2.0F / 64.0F, 0.0F, 0.0F, 8.0F / 64.0F}) == 3.0F, "lod: anisotropic uses longer side");
+    // Rotated 45 degrees: step of (2.828, 2.828) texels has length 4 -> 2
+    const float_t diagonal = 4.0F / std::sqrt(2.0F) / 64.0F;
+    check(std::abs(computeLod(mipmap, Derivatives{diagonal, diagonal, -diagonal, diagonal}) - 2.0F) < 1e-5F, "lod: rotated footprint");
+    // Non-square texture: du is scaled by the width, dv by the height
+    const Mipmap wide(Texture(64, 16));
+    check(computeLod(wide, Derivatives{4.0F / 64.0F, 0.0F, 0.0F, 4.0F / 16.0F}) == 2.0F, "lod: 64x16 texture scales u by W and v by H");
+}
+
+// Milestone 6 Part C: level-colour debug view.
+// Every mip level is one solid colour, so the colour on screen shows which level each pixel
+// read (= a picture of lambda). Long floor: 100 x 100 floor, camera 3 above it, fovY 60, 400 x 300.
+// Images: out/tests/levels-MipNearest.ppm, out/tests/levels-Trilinear.ppm
+// Compare with explanation/images/milestone6/06_ref_levels_mipnearest.png and 07_ref_levels_trilinear.png
+void testMipLevels()
+{
+    constexpr std::array<Pixel, 7> levelColours{{
+        {230,  60,  60},   // level 0 (64x64) red
+        { 60, 180,  60},   // level 1 (32x32) green
+        { 60,  90, 230},   // level 2 (16x16) blue
+        {240, 220,  40},   // level 3 (8x8)   yellow
+        {200,  60, 200},   // level 4 (4x4)   magenta
+        { 40, 200, 200},   // level 5 (2x2)   cyan
+        {255, 255, 255},   // level 6 (1x1)   white
+    }};
+    constexpr Pixel sky{100u, 140u, 200u};
+
+    // Debug texture: 7 hand-made levels (64, 32, ..., 1), each filled with its colour
+    std::vector<Texture> levels;
+    for (uint32_t level = 0; level < levelColours.size(); ++level)
+    {
+        const uint32_t size = 64u >> level;
+        Texture solid(size, size);
+        for (uint32_t y = 0; y < size; ++y)
+            for (uint32_t x = 0; x < size; ++x)
+                solid.setTexel(x, y, levelColours[level]);
+        levels.push_back(std::move(solid));
+    }
+    const Mipmap debugMipmap(std::move(levels));
+
+    const std::optional<Mesh> quad = loadObj(ASSETS_DIR"/quad.obj");
+    check(quad.has_value(), "mip levels: quad.obj loaded");
+    if (!quad.has_value())
+        return;
+
+    constexpr uint32_t width = 400;
+    constexpr uint32_t height = 300;
+    const float_t pi = std::numbers::pi_v<float_t>;
+    const Mat4f mvp = Mat4f::perspective(60.0F * pi / 180.0F, static_cast<float_t>(width) / static_cast<float_t>(height), 0.1F, 200.0F)
+                    * Mat4f::translate(Vec3f{0.0F, -3.0F, -50.0F}) * Mat4f::scale(Vec3f{50.0F, 1.0F, 50.0F});
+    const std::array<Pixel, 1> palette{{{0u, 0u, 0u}}};
+
+    auto render = [&](FilterMode filter, const char* path)
+    {
+        FrameBuffer frameBuffer(width, height);
+        frameBuffer.clear(sky);
+        const RenderState state{.cullBack = true, .depthTest = true,
+            .sampler = SamplerState{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = filter}};
+        drawMesh(frameBuffer, *quad, mvp, palette, state, &debugMipmap);
+        write(path, width, height, frameBuffer.getColorBuffer());
+        return frameBuffer.getColorBuffer();
+    };
+    auto levelOf = [&](const Pixel& p) -> int32_t
+    {
+        for (uint32_t i = 0; i < levelColours.size(); ++i)
+            if (levelColours[i] == p)
+                return static_cast<int32_t>(i);
+        return -1;
+    };
+
+    const std::vector<Pixel> mipNearest = render(FilterMode::BilinearMipNearest, OUTPUT_DIR"/tests/levels-MipNearest.ppm");
+    const std::vector<Pixel> trilinear = render(FilterMode::Trilinear, OUTPUT_DIR"/tests/levels-Trilinear.ppm");
+    auto at = [](const std::vector<Pixel>& image, uint32_t x, uint32_t y) { return image[y * width + x]; };
+
+    // Near the camera (bottom row) a pixel is smaller than a texel: magnification -> level 0
+    check(at(mipNearest, 200, 0) == levelColours[0], "mip levels: mip-nearest bottom row is level 0 (magnification)");
+    check(at(trilinear, 200, 0) == levelColours[0], "mip levels: trilinear bottom row is level 0 (magnification)");
+
+    // Mip-nearest reads exactly one level per pixel: every floor pixel is one of the 7 colours
+    bool onlyLevelColours = true;
+    bool trilinearBlends = false;
+    for (uint32_t i = 0; i < width * height; ++i)
+    {
+        if (!(mipNearest[i] == sky) && levelOf(mipNearest[i]) < 0)
+            onlyLevelColours = false;
+        if (!(trilinear[i] == sky) && levelOf(trilinear[i]) < 0)
+            trilinearBlends = true;
+    }
+    check(onlyLevelColours, "mip levels: mip-nearest shows only pure level colours (hard bands)");
+    check(trilinearBlends, "mip levels: trilinear shows blended colours between levels (smooth bands)");
+
+    // Walking up the centre column towards the horizon, the level never goes down and reaches at least 4
+    int32_t previous = 0;
+    bool increasing = true;
+    for (uint32_t y = 0; y < height; ++y)
+    {
+        const Pixel p = at(mipNearest, 200, y);
+        if (p == sky)
+            break;
+        const int32_t level = levelOf(p);
+        if (level < previous)
+            increasing = false;
+        previous = level;
+    }
+    check(increasing, "mip levels: level increases towards the horizon (centre column)");
+    check(previous >= 4, "mip levels: far floor reaches level 4 or higher");
+}
+
 int main()
 {
     testEdgeFunction();
@@ -501,6 +662,9 @@ int main()
     testDepth();
     testTexture();
     testSampler();
+    testMipmap();
+    testLod();
+    testMipLevels();
 
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;

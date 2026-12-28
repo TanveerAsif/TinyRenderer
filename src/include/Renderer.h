@@ -2,8 +2,8 @@
 #include "Clipping.h"
 #include "FrameBuffer.h"
 #include "Mesh.h"
+#include "Mipmap.h"
 #include "Pipeline.h"
-#include "Texture.h"
 #include <span>
     
 inline void drawMesh(FrameBuffer& frameBuffer, 
@@ -11,7 +11,7 @@ inline void drawMesh(FrameBuffer& frameBuffer,
                     const Mat4f& mvp, 
                     std::span<const Pixel> facePalette, 
                     const RenderState& renderState,
-                    const Texture* texture)
+                    const Mipmap* mipmap)
 {
     for (uint32_t t{0}; t < mesh.indices.size(); t += 3u) 
     {
@@ -21,6 +21,6 @@ inline void drawMesh(FrameBuffer& frameBuffer,
 
         const Pixel& color = facePalette[(t / 6u) % facePalette.size()];
 
-        drawTriangle(frameBuffer, v0, v1, v2, color, renderState, texture);        
+        drawTriangle(frameBuffer, v0, v1, v2, color, renderState, mipmap);        
     }
 }
