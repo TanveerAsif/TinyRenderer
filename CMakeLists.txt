@@ -46,6 +46,11 @@ target_compile_options(TinyRendererWarnings INTERFACE -Wall -Wextra -Wpedantic -
 add_executable(TinyRenderer src/main.cpp)
 target_compile_definitions(TinyRenderer PRIVATE OUTPUT_DIR="${OUTPUT_DIR}" ASSETS_DIR="${ASSETS_DIR}")
 
+# Showcase video frames (see tools/make_video.py)
+add_executable(TinyRendererDemo demo/demo.cpp)
+target_compile_definitions(TinyRendererDemo PRIVATE OUTPUT_DIR="${CMAKE_BINARY_DIR}" ASSETS_DIR="${ASSETS_DIR}")
+target_link_libraries(TinyRendererDemo PRIVATE TinyRendererCore TinyRendererWarnings)
+
 # Tests
 add_executable(TinyRendererTests tests/tests.cpp)
 target_compile_definitions(TinyRendererTests PRIVATE OUTPUT_DIR="${OUTPUT_DIR}" ASSETS_DIR="${ASSETS_DIR}")
