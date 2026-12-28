@@ -1,4 +1,5 @@
 #include "Mesh.h"
+#include "Mipmap.h"
 #include "PPMFile.h"
 #include "FrameBuffer.h"
 #include "Geometry.h"
@@ -80,7 +81,14 @@ int main()
     write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());
 
 
+    Mipmap mipmap(texture);
+    for(uint32_t level = 0; level < mipmap.getLevelCount(); ++level)
+    {
+        const Texture& mipLevel = mipmap.getLevel(level);
+        const std::string filename = std::string(OUTPUT_DIR"/mipmap_") + std::to_string(level) + ".ppm";
 
+        write(filename.c_str(), mipLevel.getWidth(), mipLevel.getHeight(), mipLevel.getImage());
+    }
 
     return 0;
 }

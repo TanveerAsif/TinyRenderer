@@ -9,8 +9,9 @@ class Texture
     uint32_t mHeight;
     std::vector<Pixel> mPixels;
 
-public:
+public:    
     Texture(uint32_t width, uint32_t height);
+   
 
     Pixel getTexel(uint32_t x, uint32_t y) const;
     void setTexel(uint32_t x, uint32_t y, const Pixel& pixel);

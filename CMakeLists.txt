@@ -32,6 +32,7 @@ file(MAKE_DIRECTORY ${OUTPUT_DIR}/tests)
 add_library(TinyRendererCore STATIC
     src/FrameBuffer.cpp
     src/Texture.cpp
+    src/Mipmap.cpp
 )
 target_include_directories(TinyRendererCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
 
