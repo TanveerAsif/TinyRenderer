@@ -68,3 +68,11 @@ uint32_t FrameBuffer::getIndex(uint32_t x, uint32_t y) const
 {
     return y * mWidth + x;
 }   
+
+
+Pixel FrameBuffer::getPixel(uint32_t x, uint32_t y) const
+{
+    if (x >= mWidth || y >= mHeight)
+        return Pixel{0u, 0u, 0u};
+    return mColorBuffer[getIndex(x, y)];
+}

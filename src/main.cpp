@@ -65,7 +65,7 @@ int main()
 
     //     write(filename.c_str(), mipLevel.getWidth(), mipLevel.getHeight(), mipLevel.getImage());
     // }
-    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, renderState, &mipmap);    
+    
     
     
     // writing to PPM files
@@ -85,6 +85,15 @@ int main()
     Mat4f quadMvp = projection * view * quadModel;
 
     drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, &mipmap);
+
+    RenderState glass = renderState;
+    glass.blendEnable = true;
+    glass.blendFactor = 0.5f;
+    glass.depthWrite = false;
+
+    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, glass, &mipmap);    
+
+
     //write(OUTPUT_DIR"/quad.ppm", width, height, frameBuffer.getColorBuffer());
     write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());
 

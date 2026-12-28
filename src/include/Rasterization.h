@@ -87,6 +87,16 @@ inline int64_t edgeFunction(Vec2i a, Vec2i b, Vec2i p)
     return static_cast<int64_t>(b.x - a.x) * (p.y - a.y) - static_cast<int64_t>(b.y - a.y) * (p.x - a.x);
 }
 
+inline Pixel blend(const Pixel& src, const Pixel& dst, const float_t blendFactor)
+{      
+    Pixel result;
+    result.r = static_cast<std::uint8_t>(std::lround(src.r * blendFactor + dst.r * (1.0f - blendFactor)));
+    result.g = static_cast<std::uint8_t>(std::lround(src.g * blendFactor + dst.g * (1.0f - blendFactor)));
+    result.b = static_cast<std::uint8_t>(std::lround(src.b * blendFactor + dst.b * (1.0f - blendFactor)));
+ 
+    return result;
+}
+
 inline void rasterizeTriangle(FrameBuffer& frameBuffer, 
                             RasterVertex viewportVertexV1, RasterVertex viewportVertexV2, RasterVertex viewportVertexV3, 
                             const Pixel& color,
@@ -209,11 +219,16 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
                     pixelColor = sampleMipmap(*mipmap, renderState.sampler, u, v, derivatives);
                 }
 
-                if(renderState.depthTest)
+                if(renderState.depthTest && renderState.depthWrite)
                 {
                     frameBuffer.setDepth(static_cast<uint32_t>(x), static_cast<uint32_t>(y), depth);
                 }
                 
+                if(renderState.blendEnable)
+                {
+                    Pixel dst = frameBuffer.getPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y));
+                    pixelColor = blend(pixelColor, dst, renderState.blendFactor);
+                }
 
                 frameBuffer.setPixel(static_cast<uint32_t>(x), static_cast<uint32_t>(y), pixelColor);
             }

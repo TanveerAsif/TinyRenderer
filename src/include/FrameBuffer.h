@@ -28,6 +28,8 @@ public:
     void clear(const Pixel& pixel, const std::float_t depth = 1.0F);
     
     void setPixel(uint32_t x, uint32_t y, const Pixel& pixel);
+    Pixel getPixel(uint32_t x, uint32_t y) const;    
+
     void setDepth(uint32_t x, uint32_t y, const std::float_t depth);
     std::float_t getDepth(uint32_t x, uint32_t y) const;
     
