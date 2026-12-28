@@ -114,6 +114,10 @@ inline void rasterizeTriangle(FrameBuffer& frameBuffer,
         return;
     }
 
+    if(area > 0 && renderState.cullFront)
+    {
+        return;
+    }
    
     if(area < 0)
     {

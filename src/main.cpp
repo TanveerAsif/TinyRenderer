@@ -33,12 +33,13 @@ int main()
     }
 
     const auto pi = std::numbers::pi_v<std::float_t>;
-    Mat4f rotation = Mat4f::rotate(Vec3f{0.0f, 1.0f, 0.0f}, pi/6.0F) * Mat4f::rotate(Vec3f{1.0f, 0.0f, 0.0f}, pi/9.0F) ;
-    Mat4f model = Mat4f::translate(Vec3f{0.0f, 0.0f, -4.0f}) * rotation * Mat4f::rotate(Vec3f{0.0f, 0.0f, 1.0f}, pi/4.0f) * Mat4f::scale(Vec3f{1.0f, 1.0f, 1.0f});
-    Mat4f view = Mat4f::identity();
+    // Cube on the floor, turned 36 degrees around y: three faces visible (front, left, top)
+    Mat4f model = Mat4f::translate(Vec3f{0.0f, -0.3f, -4.5f}) * Mat4f::rotate(Vec3f{0.0f, 1.0f, 0.0f}, pi/5.0f);
+    // Camera 2 units up, tilted 30 degrees down: it looks down at the cube, so the floor is behind all of it
+    Mat4f view = Mat4f::rotate(Vec3f{1.0f, 0.0f, 0.0f}, pi/6.0f) * Mat4f::translate(Vec3f{0.0f, -2.0f, 0.0f});
     Mat4f projection = Mat4f::perspective(90.0f * pi / 180.0f,
                                          static_cast<std::float_t>(width) / static_cast<std::float_t>(height),
-                                         1.0F, 10.0F);
+                                         0.1F, 20.0F);   // near 0.1: the floor under the camera is not clipped away
     
     Mat4f mvp = projection * view * model;
 
@@ -52,7 +53,7 @@ int main()
         {255,   0, 255},   // bottom magenta
     }};
 
-    const RenderState renderState{.cullBack = true, .depthTest = true, 
+    const RenderState renderState{.cullBack = false,  .cullFront = false, .depthTest = true, 
         .sampler = SamplerState{.wrapU = WrapMode::Repeat, .wrapV = WrapMode::Repeat, .filter = FilterMode::BilinearMipNearest}
     };
 
@@ -81,7 +82,7 @@ int main()
         return 1;
     }
     //frameBuffer.clear(Pixel{100u, 100u, 100u});
-    Mat4f quadModel = Mat4f::translate(Vec3f{0.0f, -1.0f, -5.25f}) * Mat4f::scale(Vec3f{4.0f, 1.0f, 4.0f});
+    Mat4f quadModel = Mat4f::translate(Vec3f{0.0f, -1.0f, -6.0f}) * Mat4f::scale(Vec3f{8.0f, 1.0f, 8.0f});   // bigger floor: fills the view
     Mat4f quadMvp = projection * view * quadModel;
 
     drawMesh(frameBuffer, *quadMesh, quadMvp, facePalette, renderState, &mipmap);
@@ -89,10 +90,19 @@ int main()
     RenderState glass = renderState;
     glass.blendEnable = true;
     glass.blendFactor = 0.5f;
-    glass.depthWrite = false;
+    glass.depthWrite = false;      // transparent: test depth, but don't write it
 
-    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, glass, &mipmap);    
+    // Glass must be blended far -> near. For a convex cube: back faces first, then front faces.
+    // No texture: one flat colour per face (facePalette) = coloured glass.
+    RenderState backFaces = glass;  // pass 1: only the far walls
+    backFaces.cullBack = false;
+    backFaces.cullFront = true;
+    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, backFaces, nullptr);
 
+    RenderState frontFaces = glass; // pass 2: only the near walls, on top
+    frontFaces.cullBack = true;
+    frontFaces.cullFront = false;
+    drawMesh(frameBuffer, *cubeMesh, mvp, facePalette, frontFaces, nullptr);
 
     //write(OUTPUT_DIR"/quad.ppm", width, height, frameBuffer.getColorBuffer());
     write(OUTPUT_DIR"/scene.ppm", width, height, frameBuffer.getColorBuffer());

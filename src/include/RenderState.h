@@ -4,6 +4,8 @@
 struct RenderState
 {
     bool cullBack{false};
+    bool cullFront{false};
+
     bool depthTest{false};
     SamplerState sampler{};
 

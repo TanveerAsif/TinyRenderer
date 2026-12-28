@@ -650,6 +650,77 @@ void testMipLevels()
     check(previous >= 4, "mip levels: far floor reaches level 4 or higher");
 }
 
+// Milestone 6 Part D: alpha blending (output merger)
+void testBlend()
+{
+    const Pixel red{255u, 0u, 0u};
+    const Pixel grey{100u, 100u, 100u};
+    check(blend(red, grey, 0.5F) == Pixel{178u, 50u, 50u}, "blend: red over grey at 0.5 = (178,50,50), 177.5 rounds up");
+    check(blend(red, grey, 1.0F) == red, "blend: alpha 1 = new colour");
+    check(blend(red, grey, 0.0F) == grey, "blend: alpha 0 = old colour unchanged");
+    bool sameStaysSame = true;
+    for (uint32_t a = 1; a < 100; ++a)
+        for (uint32_t c = 0; c < 256; ++c)
+        {
+            const Pixel p{static_cast<uint8_t>(c), static_cast<uint8_t>(c), static_cast<uint8_t>(c)};
+            if (!(blend(p, p, static_cast<float_t>(a) / 100.0F) == p))
+                sameStaysSame = false;
+        }
+    check(sameStaysSame, "blend: a colour over itself never changes (all colours, alpha 0.01..0.99)");
+
+    // Through the rasterizer: a full-screen opaque grey, then a half-transparent red triangle on top
+    const RenderState opaque{.cullBack = false, .depthTest = true};
+    RenderState glass = opaque;
+    glass.blendEnable = true;
+    glass.blendFactor = 0.5F;
+    glass.depthWrite = false;
+
+    FrameBuffer frameBuffer(10, 10);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.5F}, {20.0F, 0.0F, 0.5F}, {0.0F, 20.0F, 0.5F}, grey, opaque);
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.2F}, {20.0F, 0.0F, 0.2F}, {0.0F, 20.0F, 0.2F}, red, glass);
+    check(frameBuffer.getPixel(2, 2) == Pixel{178u, 50u, 50u}, "blend: rasterizer blends glass over the framebuffer");
+    check(std::abs(frameBuffer.getDepth(2, 2) - 0.5F) < 1e-6F, "blend: depthWrite off keeps the opaque depth (0.5)");
+
+    // Glass behind the opaque surface fails the depth test: no blend
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.8F}, {20.0F, 0.0F, 0.8F}, {0.0F, 20.0F, 0.8F}, Pixel{0u, 0u, 255u}, glass);
+    check(frameBuffer.getPixel(2, 2) == Pixel{178u, 50u, 50u}, "blend: glass behind opaque is hidden by the depth test");
+
+    // blendEnable off: plain overwrite, as before
+    rasterizeTriangle(frameBuffer, {0.0F, 0.0F, 0.1F}, {20.0F, 0.0F, 0.1F}, {0.0F, 20.0F, 0.1F}, red, opaque);
+    check(frameBuffer.getPixel(2, 2) == red, "blend: blendEnable off overwrites");
+}
+
+// Milestone 6 Part D: front-face culling (pass 1 of transparent convex objects draws only the back faces)
+void testCullFront()
+{
+    const Pixel red{255u, 0u, 0u};
+    auto covered = [](const FrameBuffer& frameBuffer)
+    {
+        uint32_t count = 0;
+        for (const Pixel& p : frameBuffer.getColorBuffer())
+            if (p == Pixel{255u, 0u, 0u})
+                ++count;
+        return count;
+    };
+    const RenderState frontOnly{.cullBack = true, .cullFront = false};
+    const RenderState backOnly{.cullBack = false, .cullFront = true};
+    const RenderState both{.cullBack = true, .cullFront = true};
+
+    // counter-clockwise = front face, clockwise = back face (same 3 points)
+    FrameBuffer a(10, 10);
+    rasterizeTriangle(a, {0.0F, 0.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, {0.0F, 10.0F, 0.0F}, red, backOnly);
+    check(covered(a) == 0, "cullFront: counter-clockwise (front) triangle is culled");
+    FrameBuffer b(10, 10);
+    rasterizeTriangle(b, {0.0F, 0.0F, 0.0F}, {0.0F, 10.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, red, backOnly);
+    FrameBuffer c(10, 10);
+    rasterizeTriangle(c, {0.0F, 0.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, {0.0F, 10.0F, 0.0F}, red, frontOnly);
+    check(covered(b) > 0 && covered(b) == covered(c), "cullFront: clockwise (back) triangle drawn, same pixels as the front one with cullBack");
+    FrameBuffer d(10, 10);
+    rasterizeTriangle(d, {0.0F, 0.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, {0.0F, 10.0F, 0.0F}, red, both);
+    rasterizeTriangle(d, {0.0F, 0.0F, 0.0F}, {0.0F, 10.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, red, both);
+    check(covered(d) == 0, "cullFront + cullBack: nothing is drawn");
+}
+
 int main()
 {
     testEdgeFunction();
@@ -665,6 +736,8 @@ int main()
     testMipmap();
     testLod();
     testMipLevels();
+    testBlend();
+    testCullFront();
 
     std::println("{} failures", gFailures);
     return gFailures == 0 ? 0 : 1;
